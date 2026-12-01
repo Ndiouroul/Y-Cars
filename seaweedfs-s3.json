@@ -1,0 +1,20 @@
+{
+  "identities": [
+    {
+      "name": "y-cars",
+      "credentials": [
+        {
+          "accessKey": "cons",
+          "secretKey": "cons-secret"
+        }
+      ],
+      "actions": [
+        "Admin",
+        "Read",
+        "Write",
+        "List",
+        "Tagging"
+      ]
+    }
+  ]
+}
