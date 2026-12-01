@@ -114,7 +114,7 @@ services:
     image: y-cars/app:dev
     environment: *app-env
     ports:
-      - "${APP_PORT:-8000}:8000"
+      - "5000:8000"
     volumes:
       - ./storage:/app/storage
     depends_on:
