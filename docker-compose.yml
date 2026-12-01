@@ -1,22 +1,14 @@
 # =============================================================================
-#  Y-Cars — docker compose de RECONSTRUCTION (hypothèse)
+#  y-cars — docker-compose de reconstruction
 #
-#  ⚠️  Ce n'est PAS le compose d'origine. Il est déduit de l'arborescence.
+#  ⚠️  Fichier déduit de l'arborescence du projet, pas la configuration
+#       d'origine. Les noms de modules, collections et buckets restent à
+#       confirmer avec les vraies sources.
 #
-#  Données :
-#    - PostgreSQL → scripts/postgres/ (transactions)
-#    - ArangoDB   → graphe marketplace (déduit du domaine)
-#    - SeaweedFS  → storage/ (images, QR, documents)
-#    - Redpanda   → events/schemas/, redpanda_data/
-#
-#  Utilisation :
+#  Services : PostgreSQL, ArangoDB, SeaweedFS (S3), Redpanda
+#  Démarrage :
 #      cp .env.example .env
 #      docker compose up -d --build
-#  Console Redpanda (optionnelle) : docker compose --profile tools up -d
-#
-#  Pour utiliser l'infrastructure partagée (_reconstruction/infra), supprimer
-#  les services postgres/arango/seaweedfs/redpanda et pointer les URLs vers
-#  `cons-net` (postgres, arangodb, seaweedfs).
 # =============================================================================
 name: y-cars
 
@@ -25,61 +17,23 @@ x-app-build: &app-build
   dockerfile: dockerfiles/Dockerfile
 
 x-app-env: &app-env
-  DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://cons:cons@postgres:5432/y_cars}
+  PROJECT_NAME: y-cars
   POSTGRES_DSN: ${POSTGRES_DSN:-postgresql+psycopg://cons:cons@postgres:5432/y_cars}
+  POSTGRES_ECHO: ${POSTGRES_ECHO:-false}
   ARANGO_URL: ${ARANGO_URL:-http://arango:8529}
   ARANGO_USER: ${ARANGO_USER:-root}
-  ARANGO_PASSWORD: ${ARANGO_ROOT_PASSWORD:-cons}
+  ARANGO_PASSWORD: ${ARANGO_PASSWORD:-cons}
   ARANGO_DB: ${ARANGO_DB:-y_cars}
   SEAWEED_ENDPOINT: ${SEAWEED_ENDPOINT:-http://seaweedfs:8333}
   SEAWEED_ACCESS_KEY: ${SEAWEED_ACCESS_KEY:-cons}
   SEAWEED_SECRET_KEY: ${SEAWEED_SECRET_KEY:-cons-secret}
+  SEAWEED_REGION: ${SEAWEED_REGION:-us-east-1}
   SEAWEED_BUCKETS: ${SEAWEED_BUCKETS:-y-cars-images,y-cars-qr,y-cars-documents}
-  KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
   SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
-  FLASK_ENV: ${FLASK_ENV:-development}
-  STORAGE_DIR: /app/storage
+  BOOTSTRAP_STRICT: ${BOOTSTRAP_STRICT:-false}
+  KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
 
 services:
-  # ---------------------------------------------------------------------------
-  # Infrastructure
-  # ---------------------------------------------------------------------------
-  redpanda:
-    image: redpandadata/redpanda:latest
-    # [HYPOTHÈSE] redpanda_data/data/ existe → montage sur /var/lib/redpanda.
-    command:
-      - redpanda
-      - start
-      - --smp=1
-      - --memory=1G
-      - --reserve-memory=0M
-      - --overprovisioned
-      - --node-id=0
-      - --check=false
-      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
-      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092
-    ports:
-      - "${KAFKA_PORT:-9092}:9092"
-    volumes:
-      - ./redpanda_data:/var/lib/redpanda
-    healthcheck:
-      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 15s
-
-  redpanda-console:
-    image: redpandadata/console:latest
-    profiles: ["tools"]
-    environment:
-      KAFKA_BROKERS: redpanda:9092
-    ports:
-      - "${CONSOLE_PORT:-8080}:8080"
-    depends_on:
-      redpanda:
-        condition: service_healthy
-
   postgres:
     image: postgres:16-alpine
     environment:
@@ -90,19 +44,18 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      # [HYPOTHÈSE] scripts d'initialisation exécutés au premier démarrage.
       - ./scripts/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
       start_period: 5s
 
   arango:
     image: arangodb:3.12
     environment:
-      ARANGO_ROOT_PASSWORD: ${ARANGO_ROOT_PASSWORD:-cons}
+      ARANGO_ROOT_PASSWORD: ${ARANGO_PASSWORD:-cons}
     ports:
       - "${ARANGO_PORT:-8529}:8529"
     volumes:
@@ -117,7 +70,7 @@ services:
           --javascript.execute-string "db._version()" >/dev/null 2>&1
       interval: 10s
       timeout: 10s
-      retries: 12
+      retries: 20
       start_period: 20s
 
   seaweedfs:
@@ -140,56 +93,72 @@ services:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9333/cluster/status >/dev/null 2>&1"]
       interval: 10s
       timeout: 5s
-      retries: 12
+      retries: 20
       start_period: 15s
 
-  # ---------------------------------------------------------------------------
-  # Application
-  # ---------------------------------------------------------------------------
+  redpanda:
+    image: redpandadata/redpanda:latest
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092
+    ports:
+      - "${KAFKA_PORT:-9092}:9092"
+    volumes:
+      - redpanda_data:/var/lib/redpanda
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
   interface:
     build: *app-build
     image: y-cars/app:dev
-    # [HYPOTHÈSE] module WSGI : à remplacer par le vrai point d'entrée.
-    command:
-      - gunicorn
-      - --bind=0.0.0.0:8000
-      - --workers=2
-      - --access-logfile=-
-      - containers.interface.wsgi:app
     environment: *app-env
     ports:
-      - "${INTERFACE_PORT:-8000}:8000"
+      - "${APP_PORT:-8000}:8000"
     volumes:
       - ./storage:/app/storage
     depends_on:
-      redpanda:
-        condition: service_healthy
       postgres:
         condition: service_healthy
       arango:
         condition: service_healthy
       seaweedfs:
+        condition: service_healthy
+      redpanda:
         condition: service_healthy
 
   processing:
     build: *app-build
     image: y-cars/app:dev
-    # [HYPOTHÈSE] worker consommant Redpanda. Le module est inconnu.
     command: ["python", "-m", "containers.processing.main"]
     environment: *app-env
     volumes:
       - ./storage:/app/storage
     depends_on:
-      redpanda:
-        condition: service_healthy
       postgres:
         condition: service_healthy
       arango:
         condition: service_healthy
       seaweedfs:
         condition: service_healthy
+      redpanda:
+        condition: service_healthy
+
 
 volumes:
   postgres_data:
   arango_data:
   seaweed_data:
+  redpanda_data:
+
