@@ -1,15 +1,4 @@
-# =============================================================================
-#  y-cars — docker-compose de reconstruction
-#
-#  ⚠️  Fichier déduit de l'arborescence du projet, pas la configuration
-#       d'origine. Les noms de modules, collections et buckets restent à
-#       confirmer avec les vraies sources.
-#
-#  Services : PostgreSQL, ArangoDB, SeaweedFS (S3), Redpanda
-#  Démarrage :
-#      cp .env.example .env
-#      docker compose up -d --build
-# =============================================================================
+
 name: y-cars
 
 x-app-build: &app-build
