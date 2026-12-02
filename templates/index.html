@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="stylesheet" href="{{url_for('static', filename='dist/output.css')}}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <title>Y-Cars - Vente & Location de Voitures</title>
+    <style>
+        :root {
+            --primary: #1a73e8;
+            --primary-dark: #1557b0;
+            --secondary: #34a853;
+            --light: #f8f9fa;
+            --dark: #20252a;
+            --accent: #ff5722;
+            --text: #4a4a4a;
+            --text-light: #666666;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Poppins', sans-serif; background: var(--light); color: var(--text); line-height: 1.6; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+        /* Hero Section */
+        .hero { background: linear-gradient(135deg, var(--primary), var(--primary-dark)); color: white; padding: 80px 20px; text-align: center; position: relative; margin-bottom: 40px; }
+        .hero h1 { font-size: 3.5rem; font-weight: 600; margin-bottom: 15px; }
+        .hero p { font-size: 1.2rem; margin-bottom: 30px; max-width: 600px; margin-left: auto; margin-right: auto; }
+        .hero .badge { background: white; color: var(--primary); padding: 8px 20px; border-radius: 20px; font-weight: 500; text-transform: uppercase; font-size: 0.85rem; }
+        /* Search Section */
+        .search-section { background: white; padding: 30px; margin-bottom: 40px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .search-section h2 { color: var(--dark); margin-bottom: 20px; font-size: 1.5rem; }
+        .search-box { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 15px; max-width: 800px; margin: 0 auto; }
+        .search-box input, .search-box select { padding: 12px 15px; border: 1px solid #ddd; border-radius: 5px; font-size: 0.95rem; transition: border-color 0.3s; }
+        .search-box input:focus, .search-box select:focus { border-color: var(--primary); outline: none; }
+        .btn-search { background: var(--primary); color: white; border: none; padding: 12px 25px; border-radius: 5px; font-size: 0.95rem; font-weight: 500; cursor: transition: background 0.3s; grid-column: 5 / span 1; align-self: center; }
+        .btn-search:hover { background: var(--primary-dark); }
+        /* Cars Grid */
+        .cars-grid { background: white; padding: 30px; margin-bottom: 40px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .cars-grid h2 { color: var(--dark); margin-bottom: 20px; font-size: 1.5rem; padding-bottom: 10px; border-bottom: 2px solid #eee; }
+        .car-card { background: white; border-radius: 8px; overflow: hidden; margin-bottom: 20px; transition: transform 0.2s; display: block; text-decoration: none; color: var(--text); }
+        .car-card:hover { transform: translateY(-5px); }
+        .car-img { width: 100%; height: 200px; background: #ddd; position: relative; }
+        .car-img img { width: 100%; height: 100%; object-fit: cover; }
+        .car-info { padding: 15px; }
+        .car-brand { color: var(--primary); font-weight: 600; margin-bottom: 5px; font-size: 1.1rem; }
+        .car-model { color: var(--text-light); font-size: 0.9rem; margin-bottom: 5px; }
+        .car-price { color: var(--accent); font-weight: 600; font-size: 1.2rem; margin-top: 10px; }
+        /* Features Section */
+        .features { background: white; padding: 40px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 40px; }
+        .features h2 { color: var(--dark); margin-bottom: 30px; font-size: 1.5rem; }
+        .features-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .feature-card { padding: 20px; border-radius: 8px; text-align: center; }
+        .feature-card i { font-size: 2rem; color: var(--primary); margin-bottom: 15px; display: block; }
+        .feature-card h3 { color: var(--dark); margin-bottom: 10px; font-size: 1rem; }
+        .feature-card p { color: var(--text-light); font-size: 0.9rem; }
+        /* Stats */
+        .stats { background: var(--primary); color: white; padding: 30px 0; }
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+        .stat-card { text-align: center; padding: 10px; }
+        .stat-number { font-size: 2.5rem; font-weight: 600; display: block; }
+        .stat-label { font-size: 0.9rem; opacity: 0.9; }
+        /* CTA */
+        .cta { background: var(--primary); color: white; padding: 40px; text-align: center; border-radius: 10px; margin-bottom: 40px; }
+        .cta h2 { font-size: 2rem; margin-bottom: 15px; }
+        .cta p { margin-bottom: 20px; opacity: 0.9; }
+        .cta .btn { background: white; color: var(--primary); padding: 12px 30px; border-radius: 5px; font-weight: 500; text-decoration: none; transition: transform 0.2s; }
+        .cta .btn:hover { transform: scale(1.05); }
+        /* Nav */
+        .nav { background: #20252a; color: white; padding: 20px 0; }
+        .nav .container { display: flex; justify-content: space-between; align-items: center; }
+        .nav a { color: white; text-decoration: none; margin-left: 15px; font-weight: 500; }
+        .nav a:hover { text-decoration: underline; }
+        .nav .container > span { display: flex; align-items: center; }
+        .nav-auth { gap: 12px; }
+        .nav-user { font-weight: 500; margin-left: 15px; color: #d7e6ff; }
+        .nav-cta { background: var(--primary); padding: 8px 16px; border-radius: 6px; }
+        .nav-cta:hover { background: var(--primary-dark); text-decoration: none !important; }
+        /* Responsive */
+        @media (max-width: 768px) { .search-box { grid-template-columns: 1fr 1fr; } .cars-grid h2 { font-size: 1.2rem; } .stat-card { text-align: left; } }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="nav">
+        <div class="container">
+            <span class="nav-links">
+                <a href="/"><i class="fas fa-home"></i> Accueil</a>
+                <a href="/api/v1/vehicules">Voitures</a>
+                <a href="/api/v1/clients">Chauffeurs</a>
+                <a href="/api/v1/graph/marketplace">Marketplace</a>
+                <a href="/health">Health</a>
+            </span>
+            <span class="nav-auth">
+                {% if session.get('username') %}
+                    <span class="nav-user"><i class="fas fa-user"></i> {{ session.get('username') }}</span>
+                    <a href="{{ url_for('logout') }}">Déconnexion</a>
+                {% else %}
+                    <a href="{{ url_for('login') }}" class="nav-cta">Connexion</a>
+                    <a class="nav-cta" href="{{ url_for('register') }}">Inscription</a>
+                {% endif %}
+            </span>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <header class="hero">
+        <h1>Y-Cars</h1>
+        <p>La référence de la vente et de la location de véhicules</p>
+        <span class="badge">Plus de 500 véhicules disponibles</span>
+        <div class="hero-actions">
+            <a class="btn" href="{{ url_for('login') }}">Se connecter</a>
+            <a class="btn ghost" href="{{ url_for('register') }}">Créer un compte</a>
+        </div>
+    </header>
+
+    <!-- Search Section -->
+    <section class="search-section">
+        <h2>Trouvez votre véhicule</h2>
+        <div class="search-box">
+            <input type="text" placeholder="Marque (Toyota, Peugeot...)">
+            <select><option>Type</option><option>Voiture</option><option>Utilitaire</option><option>SUV</option></select>
+            <select><option>Prix</option><option>Moins de 10k€</option><option>10k€ - 20k€</option><option>Plus de 20k€</option></select>
+            <button class="btn-search" type="button">Rechercher</button>
+        </div>
+    </section>
+
+    <!-- Stats -->
+    <section class="stats">
+        <div class="stats-grid">
+            <div class="stat-card"><span class="stat-number">500+</span><span class="stat-label">Véhicules</span></div>
+            <div class="stat-card"><span class="stat-number">50</span><span class="stat-label">Villes</span></div>
+            <div class="stat-card"><span class="stat-number">98%</span><span class="stat-label">Satisfaction</span></div>
+        </div>
+    </section>
+
+    <!-- Featured Cars -->
+    <section class="cars-grid">
+        <h2>Véhicules en vedette</h2>
+        <a href="/api/v1/vehicules" class="car-card">
+            <div class="car-img"></div>
+            <div class="car-info">
+                <div class="car-brand">Toyota Corolla</div>
+                <div class="car-model">2020 - Essence</div>
+                <div class="car-price">18 500 €</div>
+            </div>
+        </a>
+        <a href="/api/v1/vehicules" class="car-card">
+            <div class="car-img"></div>
+            <div class="car-info">
+                <div class="car-brand">Peugeot 308</div>
+                <div class="car-model">2019 - Diesel</div>
+                <div class="car-price">16 200 €</div>
+            </div>
+        </a>
+        <a href="/api/v1/vehicules" class="car-card">
+            <div class="car-img"></div>
+            <div class="car-info">
+                <div class="car-brand">Renault Clio</div>
+                <div class="car-model">2021 - Essence</div>
+                <div class="car-price">14 800 €</div>
+            </div>
+        </a>
+    </section>
+
+    <!-- Why Choose Us -->
+    <section class="features">
+        <h2>Pourquoi nous choisir ?</h2>
+        <div class="features-grid">
+            <div class="feature-card"><i class="fas fa-truck"></i><h3>Livraison partout</h3><p>Livraison de votre véhicule où que vous soyez</p></div>
+            <div class="feature-card"><i class="fas fa-shield-alt"></i><h3>Sécurité</h3><p>Tous nos véhicules passent un contrôle technique approfondi</p></div>
+            <div class="feature-card"><i class="fas fa-exchange-alt"></i><h3>Échange possible</h3><p>Nous acceptons votre ancien véhicule en échange</p></div>
+            <div class="feature-card"><i class="fas fa-clock"></i><h3>Livraison rapide</h3><p>Recevez votre véhicule sous 48h</p></div>
+        </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="cta">
+        <h2>Trouvez votre prochaine voiture</h2>
+        <p>Des centaines de véhicules vous attendent. Utilisez notre recherche avancée pour trouver exactement ce que vous cherchez.</p>
+        <a href="/api/v1/vehicules" class="btn">Rechercher ma voiture</a>
+    </section>
+
+    <footer>
+        <div class="container" style="padding: 20px; text-align: center; color: #666; font-size: 0.9rem;">
+            Y-Cars - 2026 - Tous droits réservés
+        </div>
+    </footer>
+
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        // Simple form handling for demo
+        document.querySelectorAll('.search-box input').forEach(input => {
+            input.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    alert('Recherche en cours...');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
