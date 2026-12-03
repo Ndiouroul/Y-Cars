@@ -1,0 +1,59 @@
+/* Styles Y-Motors (fallback minimal) */
+:root {
+    --primary: #1a73e8;
+    --primary-dark: #1557b0;
+    --secondary: #34a853;
+    --light: #f8f9fa;
+    --dark: #20252a;
+    --accent: #ff5722;
+    --text: #4a4a4a;
+    --text-light: #666666;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Poppins', sans-serif; background: var(--light); color: var(--text); line-height: 1.6; }
+.container { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+.nav { background: var(--dark); color: white; padding: 20px 0; }
+.nav .container { display: flex; justify-content: space-between; align-items: center; }
+.nav a { color: white; text-decoration: none; margin-left: 15px; font-weight: 500; }
+.nav a:hover { text-decoration: underline; }
+.hero { background: linear-gradient(135deg, var(--primary), var(--primary-dark)); color: white; padding: 80px 20px; text-align: center; position: relative; margin-bottom: 40px; }
+.hero h1 { font-size: 3.5rem; font-weight: 600; margin-bottom: 15px; }
+.hero p { font-size: 1.2rem; margin-bottom: 30px; max-width: 600px; margin-left: auto; margin-right: auto; }
+.btn { display: inline-block; background: var(--primary); color: white; padding: 12px 30px; border-radius: 5px; font-weight: 500; text-decoration: none; border: none; cursor: pointer; }
+.btn:hover { background: var(--primary-dark); }
+.btn.ghost { background: transparent; border: 2px solid white; }
+.btn.ghost:hover { background: rgba(255, 255, 255, 0.2); }
+.nav-cta { background: var(--primary); padding: 8px 16px; border-radius: 6px; }
+.nav-cta:hover { background: var(--primary-dark); text-decoration: none !important; }
+.search-section { background: white; padding: 30px; margin-bottom: 40px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+.search-box { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 15px; max-width: 800px; margin: 0 auto; }
+.search-box input, .search-box select { padding: 12px 15px; border: 1px solid #ddd; border-radius: 5px; font-size: 0.95rem; }
+.btn-search { background: var(--primary); color: white; border: none; padding: 12px 25px; border-radius: 5px; font-size: 0.95rem; font-weight: 500; cursor: pointer; grid-column: 5 / span 1; align-self: center; }
+.cars-grid { background: white; padding: 30px; margin-bottom: 40px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+.car-card { background: white; border-radius: 8px; overflow: hidden; margin-bottom: 20px; transition: transform 0.2s; display: block; text-decoration: none; color: var(--text); }
+.car-card:hover { transform: translateY(-5px); }
+.car-img { width: 100%; height: 200px; background: #ddd; position: relative; }
+.car-img img { width: 100%; height: 100%; object-fit: cover; }
+.car-info { padding: 15px; }
+.car-brand { color: var(--primary); font-weight: 600; margin-bottom: 5px; font-size: 1.1rem; }
+.car-model { color: var(--text-light); font-size: 0.9rem; margin-bottom: 5px; }
+.car-price { color: var(--accent); font-weight: 600; font-size: 1.2rem; margin-top: 10px; }
+.features { background: white; padding: 40px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 40px; }
+.features-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.feature-card { padding: 20px; border-radius: 8px; text-align: center; }
+.feature-card i { font-size: 2rem; color: var(--primary); margin-bottom: 15px; display: block; }
+.feature-card h3 { color: var(--dark); margin-bottom: 10px; font-size: 1rem; }
+.feature-card p { color: var(--text-light); font-size: 0.9rem; }
+.stats { background: var(--primary); color: white; padding: 30px 0; }
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+.stat-card { text-align: center; padding: 10px; }
+.stat-number { font-size: 2.5rem; font-weight: 600; display: block; }
+.stat-label { font-size: 0.9rem; opacity: 0.9; }
+.cta { background: var(--primary); color: white; padding: 40px; text-align: center; border-radius: 10px; margin-bottom: 40px; }
+.cta h2 { font-size: 2rem; margin-bottom: 15px; }
+.cta p { margin-bottom: 20px; opacity: 0.9; }
+.cta .btn { background: white; color: var(--primary); padding: 12px 30px; border-radius: 5px; font-weight: 500; }
+.cta .btn:hover { transform: scale(1.05); }
+footer { background: var(--dark); color: white; padding: 20px 0; text-align: center; }
+@media (max-width: 768px) { .search-box { grid-template-columns: 1fr 1fr; } .features-grid { grid-template-columns: 1fr; } .stats-grid { grid-template-columns: 1fr; } }

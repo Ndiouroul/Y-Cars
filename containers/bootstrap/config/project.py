@@ -1,7 +1,6 @@
-"""Schéma de bootstrap propre à y-cars (reconstruction).
+"""Schéma de bootstrap propre à Y-Motors.
 
-⚠️  Hypothèse : noms de collections, arêtes et topics déduits du domaine.
-À confirmer avec les sources réelles.
+Collections/graphes ArangoDB et topics Kafka alignés sur le README.
 """
 from __future__ import annotations
 
@@ -11,22 +10,53 @@ from .schema import ArangoSchema, EdgeDefinition, GraphDefinition
 ALEMBIC_INI: str | None = None
 
 ARANGO_SCHEMA = ArangoSchema(
-    collections=('clients', 'chauffeurs', 'concessionnaires', 'livreurs', 'mecaniciens', 'vehicules', 'pieces', 'annonces',),
-    edge_collections=('possede', 'vend', 'intervient', 'compatible_avec', 'livre', 'note',),
+    collections=(
+        "users",
+        "profiles",
+        "shops",
+        "vehicles",
+        "parts",
+        "service_requests",
+        "conversations",
+        "reviews",
+    ),
+    edge_collections=(
+        "owns_shop",
+        "owns_vehicle",
+        "owns_part",
+        "lists_in_shop",
+        "compatible_with",
+        "requested_by",
+        "responded_by",
+        "reviewed",
+    ),
     graphs=(
         GraphDefinition(
-            name='marketplace',
+            name="ymotors_marketplace",
             edges=(
-                EdgeDefinition('vend', ('concessionnaires',), ('vehicules',)),
-                EdgeDefinition('possede', ('clients',), ('vehicules',)),
-                EdgeDefinition('intervient', ('mecaniciens',), ('vehicules',)),
-                EdgeDefinition('compatible_avec', ('pieces',), ('vehicules',)),
-                EdgeDefinition('livre', ('livreurs',), ('annonces',)),
-                EdgeDefinition('note', ('clients',), ('concessionnaires',))
+                EdgeDefinition("owns_shop", ("users",), ("shops",)),
+                EdgeDefinition("owns_vehicle", ("users",), ("vehicles",)),
+                EdgeDefinition("owns_part", ("users",), ("parts",)),
+                EdgeDefinition("lists_in_shop", ("shops",), ("vehicles", "parts")),
+                EdgeDefinition("compatible_with", ("parts",), ("vehicles",)),
+                EdgeDefinition("requested_by", ("users",), ("service_requests",)),
+                EdgeDefinition("responded_by", ("users",), ("service_requests",)),
+                EdgeDefinition("reviewed", ("users",), ("users", "shops", "vehicles", "parts")),
             ),
         ),
     ),
 )
 
-BUCKETS = ('y-cars-images', 'y-cars-qr', 'y-cars-documents',)
-TOPICS = ('vehicle.created', 'vehicle.updated', 'order.created', 'payment.completed',)
+BUCKETS = ("y-motors-images", "y-motors-documents", "y-motors-qr")
+TOPICS = (
+    "vehicle.created",
+    "vehicle.updated",
+    "vehicle.validation.requested",
+    "vehicle.validation.completed",
+    "part.created",
+    "part.updated",
+    "booking.created",
+    "booking.updated",
+    "notification.created",
+    "payment.completed",
+)

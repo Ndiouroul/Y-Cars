@@ -14,7 +14,7 @@ from typing import TypeVar
 from arango.database import StandardDatabase
 from botocore.client import BaseClient
 from botocore.exceptions import ClientError
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, text, inspect
 
 from ..config.project import ALEMBIC_INI, ARANGO_SCHEMA, BUCKETS, TOPICS
 from ..config.schema import ArangoSchema
@@ -25,6 +25,7 @@ from ..factory.clients import (
     create_session_factory,
     create_seaweed_client,
 )
+from containers.shared.domain.models import Base as ModelsBase  # noqa: F401 import for metadata
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -196,6 +197,20 @@ def initialize(
     engine = retry("PostgreSQL", lambda: connect_postgres(settings))
     if alembic_ini:
         run_migrations(alembic_ini)
+
+    # Création des tables SQLAlchemy si elles n'existent pas
+    try:
+        inspector = inspect(engine)
+        existing_tables = set(inspector.get_table_names())
+        desired_tables = set(ModelsBase.metadata.tables.keys())
+        missing_tables = desired_tables - existing_tables
+        if missing_tables:
+            logger.info("Création des tables SQLAlchemy manquantes : %s", missing_tables)
+            ModelsBase.metadata.create_all(engine, tables=[ModelsBase.metadata.tables[t] for t in missing_tables])
+        else:
+            logger.debug("Toutes les tables SQLAlchemy existent déjà.")
+    except Exception as exc:  # noqa: BLE001 - non critique si la BD est en cours de démarrage
+        logger.warning("Impossible de vérifier/créer les tables SQLAlchemy : %s", exc)
 
     arango = retry(
         "ArangoDB", lambda: create_arango_database(settings.arango)

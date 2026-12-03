@@ -5,7 +5,7 @@ Lecture de l'environnement uniquement : aucune connexion réseau ici.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 def env(name: str, default: str | None = None, *, required: bool = False) -> str:
@@ -80,6 +80,7 @@ class Settings:
     arango: ArangoSettings
     seaweed: SeaweedSettings
     kafka: KafkaSettings
+    secret_key: str = field(default="dev-only-change-me")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -89,4 +90,5 @@ class Settings:
             arango=ArangoSettings.from_env(),
             seaweed=SeaweedSettings.from_env(),
             kafka=KafkaSettings.from_env(),
+            secret_key=env("SECRET_KEY", "dev-only-change-me"),
         )
