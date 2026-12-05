@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{url_for('static', filename='dist/output.css')}}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <title>{% if vehicle %}{{ vehicle.brand }} {{ vehicle.model }}{% else %}Véhicule introuvable{% endif %} | Y-Motors</title>
+    <style>
+        :root{--primary:#1a73e8;--primary-dark:#1259b3;--accent:#f59a1a;--dark:#18212b;--text:#3f4a56;--muted:#6b7785;--bg:#f6f8fb;--white:#fff;--border:#e6eaf0;}
+        *{box-sizing:border-box;margin:0;padding:0} body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+        a{text-decoration:none;color:inherit} .container{max-width:1200px;margin:0 auto;padding:0 24px}
+        .nav{background:#141c24;color:#fff;padding:18px 0}.nav-inner{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+        .brand{display:inline-flex;align-items:center;gap:12px;color:#fff;font-weight:700;font-size:1.45rem}
+        .brand-icon{width:40px;height:40px;background:linear-gradient(135deg,var(--accent),#ffc66a);color:#18212b;border-radius:12px;display:flex;align-items:center;justify-content:center}
+        .brand span span{color:#ffd38a}.nav-links{display:flex;gap:22px;list-style:none}.nav-links a{color:rgba(255,255,255,.88);font-weight:500}
+        .crumbs{padding:22px 0;color:var(--muted);font-size:.9rem}.crumbs a{color:var(--primary)}
+        .layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:28px;padding-bottom:56px}
+        .card{background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:0 6px 20px rgba(24,33,43,.05);overflow:hidden}
+        .media{aspect-ratio:4/3;background:#dbe3ec}.media img{width:100%;height:100%;object-fit:cover;display:block}
+        .content{padding:28px}
+        .badge{display:inline-block;background:#e8f1fd;color:var(--primary);padding:7px 14px;border-radius:999px;font-size:.75rem;font-weight:700;text-transform:uppercase;margin-bottom:14px}
+        h1{font-size:2rem;color:var(--dark);line-height:1.2;margin-bottom:8px}
+        .sub{color:var(--muted);margin-bottom:20px}
+        .price{font-size:1.9rem;font-weight:700;color:var(--primary);margin-bottom:22px}
+        .price span{font-size:.9rem;color:var(--muted);font-weight:500}
+        .specs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:22px 0}
+        .spec{background:#f7f9fc;border:1px solid #edf0f4;border-radius:12px;padding:14px 16px}
+        .spec .label{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+        .spec .value{color:var(--dark);font-weight:600}
+        .desc h2{font-size:1.1rem;color:var(--dark);margin-bottom:10px}
+        .desc p{color:var(--text);white-space:pre-line}
+        .side{padding:28px}
+        .side h2{font-size:1.1rem;color:var(--dark);margin-bottom:14px}
+        .seller{display:flex;gap:14px;align-items:center;padding:16px 0;border-top:1px solid #edf0f4;border-bottom:1px solid #edf0f4;margin-bottom:20px}
+        .avatar{width:48px;height:48px;border-radius:14px;background:#e8f1fd;color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+        .seller .name{font-weight:600;color:var(--dark)} .seller .meta{font-size:.85rem;color:var(--muted)}
+        .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:14px 20px;border-radius:10px;font-weight:600;border:none;cursor:pointer;font-family:inherit;width:100%;font-size:.95rem}
+        .btn-primary{background:var(--primary);color:#fff}.btn-primary:hover{background:var(--primary-dark)}
+        .btn-outline{background:#fff;color:var(--dark);border:1px solid #d5dde7;margin-top:12px}
+        .note{margin-top:18px;font-size:.82rem;color:var(--muted);line-height:1.7}
+        .empty{padding:80px 24px;text-align:center}
+        @media(max-width:960px){.layout{grid-template-columns:1fr}}
+        @media(max-width:640px){.specs{grid-template-columns:1fr} h1{font-size:1.6rem}}
+    </style>
+    <link rel="stylesheet" href="{{url_for('static', filename='css/site-nav.css')}}">
+</head>
+<body>
+        <nav class="site-nav" id="siteNav">
+        <div class="container nav-inner">
+            <a class="brand" href="/"><span class="brand-icon"><i class="fas fa-car-side"></i></span><span>Y-<span>Motors</span></span></a>
+            <button class="menu-toggle" id="menuToggle" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="navPanel"><i class="fas fa-bars"></i></button>
+            <div class="nav-panel" id="navPanel">
+                <div class="nav-panel-head">
+                    <span class="nav-panel-title">Menu</span>
+                    <button class="nav-close" id="navClose" aria-label="Fermer le menu"><i class="fas fa-times"></i></button>
+                </div>
+                <ul class="nav-links">
+                    <li><a href="/">Accueil</a></li>
+                    <li><a href="/dashboard">Tableau de bord</a></li>
+                    <li><a href="/vehicules">Véhicules</a></li>
+                    <li><a href="/pieces">Pièces</a></li>
+                    <li><a href="/professionnels">Professionnels</a></li>
+                </ul>
+                <div class="nav-auth">
+                    {% if session.get('username') %}
+                        <span class="nav-user"><i class="fas fa-user-circle"></i> {{ session.get('username') }}</span>
+                        <a href="{{ url_for('logout') }}" class="btn-nav outline">Déconnexion</a>
+                    {% else %}
+                        <a href="{{ url_for('login') }}" class="link-login">Connexion</a>
+                        <a href="{{ url_for('register') }}" class="btn-nav primary">Créer un compte</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="nav-overlay" id="navOverlay"></div>
+    </nav>
+
+    <div class="container">
+        <div class="crumbs"><a href="/">Accueil</a> / <a href="/vehicules">Véhicules</a> / <span>{% if vehicle %}{{ vehicle.brand }} {{ vehicle.model }}{% else %}Introuvable{% endif %}</span></div>
+
+        {% if not vehicle %}
+        <div class="card empty">
+            <i class="fas fa-circle-exclamation" style="font-size:2rem;color:#c8d5e3;display:block;margin-bottom:12px"></i>
+            <h1 style="font-size:1.5rem;margin-bottom:8px">Véhicule introuvable</h1>
+            <p class="sub">Cette annonce n'existe pas ou n'est plus disponible.</p>
+            <p><a href="/vehicules" style="color:var(--primary);font-weight:600">Retour aux annonces</a></p>
+        </div>
+        {% else %}
+        <div class="layout">
+            <div class="card">
+                <div class="media">
+                    {% if photos and photos|length > 0 %}
+                        <img src="{{ photos[0].url }}" alt="{{ vehicle.brand }} {{ vehicle.model }}">
+                    {% else %}
+                        <img src="https://images.unsplash.com/photo-1494976388531-d1058494cdd8?auto=format&fit=crop&w=1200&q=80" alt="{{ vehicle.brand }} {{ vehicle.model }}">
+                    {% endif %}
+                </div>
+                <div class="content">
+                    <span class="badge">{{ vehicle.sale_mode or 'Vente' }}</span>
+                    <h1>{{ vehicle.brand }} {{ vehicle.model }}</h1>
+                    <p class="sub">{{ vehicle.vehicle_type or 'Véhicule' }}{% if vehicle.year_of_manufacture %} &bull; {{ vehicle.year_of_manufacture }}{% endif %}{% if vehicle.color %} &bull; {{ vehicle.color }}{% endif %}</p>
+                    <div class="price">{{ "{:,.0f}".format(vehicle.price).replace(',', ' ') }} <span>FCFA</span></div>
+
+                    <div class="specs">
+                        <div class="spec"><div class="label">Carburant</div><div class="value">{{ vehicle.fuel_type or 'Non renseigné' }}</div></div>
+                        <div class="spec"><div class="label">Transmission</div><div class="value">{{ vehicle.transmission or 'Non renseigné' }}</div></div>
+                        <div class="spec"><div class="label">Boîte</div><div class="value">{{ vehicle.gearbox or 'Non renseigné' }}</div></div>
+                        <div class="spec"><div class="label">Motorisation</div><div class="value">{{ vehicle.motorization or 'Non renseigné' }}</div></div>
+                        <div class="spec"><div class="label">Puissance</div><div class="value">{{ vehicle.power or 'Non renseigné' }}</div></div>
+                        <div class="spec"><div class="label">Portes / Places</div><div class="value">{{ vehicle.number_of_doors or '-' }} / {{ vehicle.number_of_seats or '-' }}</div></div>
+                    </div>
+
+                    <div class="desc">
+                        <h2>Description</h2>
+                        <p>{{ vehicle.commercial_description or 'Aucune description fournie.' }}</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card side">
+                <h2>Intéressé par ce véhicule ?</h2>
+                <div class="seller">
+                    <div class="avatar"><i class="fas fa-user"></i></div>
+                    <div>
+                        <div class="name">{{ vehicle.owner.username if vehicle.owner else 'Vendeur' }}</div>
+                        <div class="meta">Professionnel Y-Motors</div>
+                    </div>
+                </div>
+                {% if session.get('user_id') %}
+                    <button class="btn btn-primary" id="bookBtn" onclick="bookVehicle({{ vehicle.id }})"><i class="fas fa-calendar-check"></i> Demander une réservation</button>
+                    <a class="btn btn-outline" href="/dashboard"><i class="fas fa-gauge"></i> Aller à mon espace</a>
+                    <p class="note" id="bookMsg">Votre demande sera envoyée au vendeur pour confirmation.</p>
+                {% else %}
+                    <a class="btn btn-primary" href="{{ url_for('login') }}"><i class="fas fa-right-to-bracket"></i> Se connecter pour contacter</a>
+                    <a class="btn btn-outline" href="{{ url_for('register') }}"><i class="fas fa-user-plus"></i> Créer un compte</a>
+                    <p class="note">Connectez-vous pour réserver ce véhicule ou contacter le vendeur.</p>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <script>
+    async function bookVehicle(vehicleId){
+        const btn = document.getElementById('bookBtn');
+        const msg = document.getElementById('bookMsg');
+        btn.disabled = true; btn.textContent = 'Envoi...';
+        try {
+            const res = await fetch('/api/bookings', {
+                method:'POST',
+                headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({vehicle_id: vehicleId, notes: 'Demande depuis la page véhicule'})
+            });
+            const data = await res.json();
+            if(res.ok){ msg.textContent = 'Demande envoyée avec succès. Retrouvez-la dans votre espace.'; msg.style.color = '#1f8f4e'; }
+            else { msg.textContent = data.error || 'Une erreur est survenue.'; msg.style.color = '#c0392b'; btn.disabled=false; btn.innerHTML='<i class="fas fa-calendar-check"></i> Demander une réservation'; }
+        } catch(e){ msg.textContent = 'Erreur réseau.'; msg.style.color='#c0392b'; btn.disabled=false; btn.innerHTML='<i class="fas fa-calendar-check"></i> Demander une réservation'; }
+    }
+    </script>
+    <script src="{{url_for('static', filename='js/site-nav.js')}}"></script>
+</body>
+</html>

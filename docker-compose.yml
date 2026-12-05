@@ -21,6 +21,13 @@ x-app-env: &app-env
   SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
   BOOTSTRAP_STRICT: ${BOOTSTRAP_STRICT:-false}
   KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
+  MAIL_SERVER: ${MAIL_SERVER:-smtp.gmail.com}
+  MAIL_PORT: ${MAIL_PORT:-587}
+  MAIL_USE_TLS: ${MAIL_USE_TLS:-True}
+  MAIL_USE_SSL: ${MAIL_USE_SSL:-False}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_DEFAULT_SENDER: ${MAIL_DEFAULT_SENDER:-}
 
 services:
   postgres:

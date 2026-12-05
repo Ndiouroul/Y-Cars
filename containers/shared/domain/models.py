@@ -100,15 +100,13 @@ class User(Base):
     parts = relationship("Part", back_populates="owner")
     shops = relationship("Shop", back_populates="owner")
     subscriptions = relationship("Subscription", back_populates="user")
-    messages = relationship("Message", back_populates="sender")
-    evaluations_received = relationship("Evaluation", back_populates="target_profile")
+    messages = relationship("Message", back_populates="sender", foreign_keys="Message.sender_id")
+    # evaluations_received removed: Evaluation.target_profile links to UserProfile, not User
     evaluations_sent = relationship("Evaluation", back_populates="author")
     notes = relationship("Note", back_populates="author")
-    bookings_as_client = relationship("Booking", back_populates="client")
-    bookings_as_concessionnaire = relationship("Booking", back_populates="concessionnaire")
-    conversations_participating = relationship(
-        "Conversation", secondary="conversation_participants", back_populates="participants"
-    )
+    bookings_as_client = relationship("Booking", back_populates="client", foreign_keys="Booking.client_id")
+    bookings_as_concessionnaire = relationship("Booking", back_populates="concessionnaire", foreign_keys="Booking.concessionnaire_id")
+    conversation_links = relationship("ConversationParticipant", back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<User {self.username} ({self.role})>"
@@ -172,6 +170,8 @@ class UserExperience(Base):
         Index("ix_user_experiences_profile_id", "profile_id"),
     )
 
+    profile = relationship("UserProfile", back_populates="experiences")
+
     def __repr__(self) -> str:
         return f"<UserExperience profile_id={self.profile_id} pos={self.position}>"
 
@@ -193,6 +193,8 @@ class UserFormation(Base):
     __table_args__ = (
         Index("ix_user_formations_profile_id", "profile_id"),
     )
+
+    profile = relationship("UserProfile", back_populates="formations")
 
     def __repr__(self) -> str:
         return f"<UserFormation profile_id={self.profile_id} title={self.title}>"
@@ -250,7 +252,6 @@ class Vehicle(Base):
     shop = relationship("Shop", back_populates="vehicles")
     photos = relationship("VehiclePhoto", back_populates="vehicle", cascade="all, delete-orphan")
     compatibilities = relationship("VehicleCompatibility", back_populates="vehicle", cascade="all, delete-orphan")
-    notes = relationship("Note", back_populates="vehicle", cascade="all, delete-orphan")
     bookings = relationship("Booking", back_populates="vehicle")
 
     __table_args__ = (
@@ -343,7 +344,6 @@ class Part(Base):
     )
 
     owner = relationship("User", back_populates="parts")
-    notes = relationship("Note", back_populates="part", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("ix_parts_owner_id", "owner_id"),
@@ -488,7 +488,7 @@ class Conversation(Base):
         DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
     )
 
-    participants = relationship("User", secondary="conversation_participants", back_populates="conversations_participating")
+    participant_links = relationship("ConversationParticipant", back_populates="conversation", cascade="all, delete-orphan")
     messages = relationship("Message", back_populates="conversation", cascade="all, delete-orphan")
 
     __table_args__ = (
@@ -515,8 +515,8 @@ class ConversationParticipant(Base):
         Index("ix_conversation_participants_conversation_id", "conversation_id"),
     )
 
-    conversation = relationship("Conversation", back_populates="participants")
-    user = relationship("User", back_populates="conversations_participating")
+    conversation = relationship("Conversation", back_populates="participant_links")
+    user = relationship("User", back_populates="conversation_links")
 
     def __repr__(self) -> str:
         return f"<ConversationParticipant conv={self.conversation_id} user={self.user_id}>"
@@ -542,7 +542,7 @@ class Message(Base):
     )
 
     conversation = relationship("Conversation", back_populates="messages")
-    sender = relationship("User", back_populates="messages")
+    sender = relationship("User", back_populates="messages", foreign_keys=[sender_id])
 
     def __repr__(self) -> str:
         return f"<Message id={self.id} conv={self.conversation_id}>"

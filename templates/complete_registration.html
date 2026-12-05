@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{url_for('static', filename='dist/output.css')}}">
+    <title>Compléter l'inscription | Y-Motors</title>
+    <style>
+        :root{--primary:#1a73e8;--primary-dark:#1259b3;--dark:#18212b;--text:#3f4a56;--muted:#6b7785;--bg:#f6f8fb;--border:#e6eaf0;}
+        *{box-sizing:border-box;margin:0;padding:0} body{font-family:'Poppins',sans-serif;background:linear-gradient(180deg,#eef4fb 0%,#f8fafc 100%);color:var(--text);min-height:100vh}
+        .wrap{max-width:680px;margin:0 auto;padding:48px 20px}
+        .brand{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--dark);font-weight:700;font-size:1.6rem;text-decoration:none;margin-bottom:28px}
+        .brand-icon{width:44px;height:44px;background:linear-gradient(135deg,#f59a1a,#ffc66a);color:#18212b;border-radius:14px;display:flex;align-items:center;justify-content:center}
+        .card{background:#fff;border:1px solid var(--border);border-radius:20px;padding:34px;box-shadow:0 16px 40px rgba(24,33,43,.08)}
+        .steps{display:flex;gap:10px;margin-bottom:22px}
+        .step{flex:1;padding:10px 12px;border-radius:10px;background:#f3f6fa;color:var(--muted);font-size:.8rem;font-weight:600;text-align:center}
+        .step.done{background:#eaf7ef;color:#1f8f4e}.step.active{background:#e8f1fd;color:var(--primary)}
+        h1{font-size:1.6rem;color:var(--dark);margin-bottom:6px;text-align:center}
+        .sub{color:var(--muted);text-align:center;margin-bottom:24px;font-size:.94rem;line-height:1.7}
+        .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+        .form-group{margin-bottom:16px}
+        .full{grid-column:1/-1}
+        label{display:block;margin-bottom:8px;font-weight:600;color:var(--dark);font-size:.88rem}
+        input,select{width:100%;padding:14px 15px;border:1px solid #d9e1ea;border-radius:10px;font:inherit;font-size:.95rem;background:#fff}
+        input:focus,select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 4px rgba(26,115,232,.1)}
+        .btn{width:100%;padding:14px;background:var(--primary);color:#fff;border:none;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;margin-top:8px}
+        .btn:hover{background:var(--primary-dark)}
+        .flash{padding:12px 14px;margin-bottom:16px;border-radius:10px;font-size:.9rem}
+        .flash.success{background:#eaf7ef;color:#1f6f3f;border:1px solid #cfe8d8}
+        .flash.danger{background:#fdebec;color:#a12b2b;border:1px solid #f4d2d4}
+        .hint{font-size:.8rem;color:var(--muted);margin-top:6px}
+        .user-badge{background:#f7f9fc;border:1px solid #edf0f4;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:.9rem}
+        @media(max-width:640px){.grid{grid-template-columns:1fr}}
+    </style>
+    <link rel="stylesheet" href="{{url_for('static', filename='css/site-nav.css')}}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <nav class="site-nav" id="siteNav">
+        <div class="container nav-inner">
+            <a class="brand" href="/"><span class="brand-icon"><i class="fas fa-car-side"></i></span><span>Y-<span>Motors</span></span></a>
+            <button class="menu-toggle" id="menuToggle" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="navPanel"><i class="fas fa-bars"></i></button>
+            <div class="nav-panel" id="navPanel">
+                <div class="nav-panel-head">
+                    <span class="nav-panel-title">Menu</span>
+                    <button class="nav-close" id="navClose" aria-label="Fermer le menu"><i class="fas fa-times"></i></button>
+                </div>
+                <ul class="nav-links">
+                    <li><a href="/">Accueil</a></li>
+                    <li><a href="/dashboard">Tableau de bord</a></li>
+                    <li><a href="/vehicules">Véhicules</a></li>
+                    <li><a href="/pieces">Pièces</a></li>
+                    <li><a href="/professionnels">Professionnels</a></li>
+                </ul>
+                <div class="nav-auth">
+                    {% if session.get('username') %}
+                        <span class="nav-user"><i class="fas fa-user-circle"></i> {{ session.get('username') }}</span>
+                        <a href="{{ url_for('logout') }}" class="btn-nav outline">Déconnexion</a>
+                    {% else %}
+                        <a href="{{ url_for('login') }}" class="link-login">Connexion</a>
+                        <a href="{{ url_for('register') }}" class="btn-nav primary">Créer un compte</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="nav-overlay" id="navOverlay"></div>
+    </nav>
+    <div class="wrap">
+        <a class="brand" href="/"><span class="brand-icon">🚗</span><span>Y-Motors</span></a>
+        <div class="card">
+            <div class="steps">
+                <div class="step done">1. Email confirmé</div>
+                <div class="step active">2. Compléter le profil</div>
+            </div>
+            <h1>Complétez votre inscription</h1>
+            <p class="sub">Définissez votre mot de passe et renseignez vos informations pour activer votre compte.</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+              {% if messages %}
+                {% for category, message in messages %}
+                  <div class="flash {{ category }}">{{ message }}</div>
+                {% endfor %}
+              {% endif %}
+            {% endwith %}
+
+            <div class="user-badge">
+                <strong>{{ user.username }}</strong> &mdash; {{ user.email }}
+            </div>
+
+            <form method="POST" action="{{ url_for('complete_registration_post') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="grid">
+                    <div class="form-group">
+                        <label for="first_name">Prénom</label>
+                        <input type="text" id="first_name" name="first_name" value="{{ profile.first_name or '' }}" placeholder="Votre prénom">
+                    </div>
+                    <div class="form-group">
+                        <label for="last_name">Nom</label>
+                        <input type="text" id="last_name" name="last_name" value="{{ profile.last_name or '' }}" placeholder="Votre nom">
+                    </div>
+                    <div class="form-group">
+                        <label for="phone">Téléphone</label>
+                        <input type="text" id="phone" name="phone" value="{{ profile.phone or '' }}" placeholder="+221 ...">
+                    </div>
+                    <div class="form-group">
+                        <label for="city">Ville</label>
+                        <input type="text" id="city" name="city" value="{{ profile.city or '' }}" placeholder="Dakar">
+                    </div>
+                    <div class="form-group">
+                        <label for="country">Pays</label>
+                        <input type="text" id="country" name="country" value="{{ profile.country or 'Sénégal' }}" placeholder="Sénégal">
+                    </div>
+                    <div class="form-group">
+                        <label for="role">Type de compte</label>
+                        <select id="role" name="role">
+                            <option value="dealer" {% if user.role.value == 'dealer' %}selected{% endif %}>Concessionnaire</option>
+                            <option value="parts_seller" {% if user.role.value == 'parts_seller' %}selected{% endif %}>Vendeur de pièces</option>
+                            <option value="driver" {% if user.role.value == 'driver' %}selected{% endif %}>Chauffeur</option>
+                            <option value="mechanic" {% if user.role.value == 'mechanic' %}selected{% endif %}>Mécanicien</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="password">Mot de passe</label>
+                        <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password" placeholder="Minimum 8 caractères">
+                        <div class="hint">Au moins 8 caractères.</div>
+                    </div>
+                    <div class="form-group">
+                        <label for="confirmation">Confirmer le mot de passe</label>
+                        <input type="password" id="confirmation" name="confirmation" required minlength="8" autocomplete="new-password" placeholder="Répétez le mot de passe">
+                    </div>
+                </div>
+                <button type="submit" class="btn">Activer mon compte</button>
+            </form>
+        </div>
+    </div>
+    <script src="{{url_for('static', filename='js/site-nav.js')}}"></script>
+</body>
+</html>

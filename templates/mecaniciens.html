@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{url_for('static', filename='dist/output.css')}}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <title>Mécaniciens | Y-Motors</title>
+    <style>
+        :root{--primary:#1a73e8;--primary-dark:#1259b3;--accent:#f59a1a;--dark:#18212b;--text:#3f4a56;--muted:#6b7785;--bg:#f6f8fb;--white:#fff;--border:#e6eaf0;}
+        *{box-sizing:border-box;margin:0;padding:0} body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+        a{text-decoration:none;color:inherit}.container{max-width:1200px;margin:0 auto;padding:0 24px}
+        .nav{background:#141c24;color:#fff;padding:18px 0;position:sticky;top:0;z-index:20}.nav-inner{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+        .brand{display:inline-flex;align-items:center;gap:12px;color:#fff;font-weight:700;font-size:1.45rem}.brand-icon{width:40px;height:40px;background:linear-gradient(135deg,var(--accent),#ffc66a);color:#18212b;border-radius:12px;display:flex;align-items:center;justify-content:center}.brand span span{color:#ffd38a}
+        .nav-links{display:flex;gap:22px;list-style:none;flex-wrap:wrap}.nav-links a{color:rgba(255,255,255,.88);font-weight:500}
+        .page-hero{background:linear-gradient(120deg,#18212b,#27415e);color:#fff;padding:48px 0 40px}.page-hero h1{font-size:2rem;margin-bottom:8px}.page-hero p{color:rgba(255,255,255,.82)}
+        .filters{background:#fff;border:1px solid var(--border);border-radius:16px;padding:22px;margin:-24px auto 28px;box-shadow:0 10px 30px rgba(24,33,43,.08);position:relative}
+        .filters form{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:end}
+        .field label{display:block;font-size:.82rem;font-weight:600;color:var(--dark);margin-bottom:8px}
+        .field input{width:100%;padding:13px 14px;border:1px solid #d9e1ea;border-radius:10px;font:inherit;background:#fbfcfd}
+        .btn{display:inline-flex;align-items:center;gap:8px;padding:13px 20px;border-radius:10px;font-weight:600;border:none;cursor:pointer;font-family:inherit;background:var(--primary);color:#fff}
+        .results-head{margin:26px 0 20px}.results-head h2{color:var(--dark);font-size:1.4rem}.results-head p{color:var(--muted)}
+        .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding-bottom:56px}
+        .card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:0 4px 14px rgba(24,33,43,.05);transition:all .25s ease}
+        .card:hover{transform:translateY(-5px);box-shadow:0 18px 40px rgba(24,33,43,.12)}
+        .avatar{width:58px;height:58px;border-radius:18px;background:#f1ecfb;color:#6b4fd3;display:flex;align-items:center;justify-content:center;font-size:1.3rem;margin-bottom:16px}
+        .name{font-size:1.08rem;font-weight:700;color:var(--dark);margin-bottom:4px}.meta{color:var(--muted);font-size:.86rem;margin-bottom:12px}
+        .row{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.86rem;margin-top:8px}
+        .row i{color:#7a8795;width:14px}
+        .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:#f1ecfb;color:#5a3ec0;font-size:.74rem;font-weight:600;margin-top:14px}
+        .empty{background:#fff;border:1px dashed #cfd8e3;border-radius:16px;padding:48px 24px;text-align:center;color:var(--muted);grid-column:1/-1}
+        .footer{padding:28px 0 36px;color:#7f8d9c;font-size:.86rem;text-align:center}
+        @media(max-width:960px){.filters form{grid-template-columns:1fr}.grid{grid-template-columns:1fr}}
+    </style>
+    <link rel="stylesheet" href="{{url_for('static', filename='css/site-nav.css')}}">
+</head>
+<body>
+        <nav class="site-nav" id="siteNav">
+        <div class="container nav-inner">
+            <a class="brand" href="/"><span class="brand-icon"><i class="fas fa-car-side"></i></span><span>Y-<span>Motors</span></span></a>
+            <button class="menu-toggle" id="menuToggle" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="navPanel"><i class="fas fa-bars"></i></button>
+            <div class="nav-panel" id="navPanel">
+                <div class="nav-panel-head">
+                    <span class="nav-panel-title">Menu</span>
+                    <button class="nav-close" id="navClose" aria-label="Fermer le menu"><i class="fas fa-times"></i></button>
+                </div>
+                <ul class="nav-links">
+                    <li><a href="/">Accueil</a></li>
+                    <li><a href="/dashboard">Tableau de bord</a></li>
+                    <li><a href="/vehicules">Véhicules</a></li>
+                    <li><a href="/pieces">Pièces</a></li>
+                    <li><a href="/professionnels">Professionnels</a></li>
+                </ul>
+                <div class="nav-auth">
+                    {% if session.get('username') %}
+                        <span class="nav-user"><i class="fas fa-user-circle"></i> {{ session.get('username') }}</span>
+                        <a href="{{ url_for('logout') }}" class="btn-nav outline">Déconnexion</a>
+                    {% else %}
+                        <a href="{{ url_for('login') }}" class="link-login">Connexion</a>
+                        <a href="{{ url_for('register') }}" class="btn-nav primary">Créer un compte</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="nav-overlay" id="navOverlay"></div>
+    </nav>
+    <header class="page-hero">
+        <div class="container">
+            <h1>Mécaniciens de confiance</h1>
+            <p>Confiez votre véhicule à un mécanicien qualifié près de chez vous.</p>
+        </div>
+    </header>
+    <div class="container">
+        <div class="filters">
+            <form action="/mecaniciens" method="get">
+                <div class="field"><label for="q">Rechercher un mécanicien</label><input id="q" name="q" value="{{ q or '' }}" placeholder="Nom, pseudo..."></div>
+                <button class="btn" type="submit"><i class="fas fa-search"></i> Rechercher</button>
+            </form>
+        </div>
+        <div class="results-head"><h2>Profils disponibles</h2><p>{{ mechanics|length }} mécanicien(s) trouvé(s)</p></div>
+        <div class="grid">
+            {% for u in mechanics %}
+            {% set p = profiles.get(u.id) %}
+            <div class="card">
+                <div class="avatar"><i class="fas fa-screwdriver-wrench"></i></div>
+                <div class="name">{{ ((p.first_name ~ ' ' ~ p.last_name)|trim) if p and (p.first_name or p.last_name) else u.username }}</div>
+                <div class="meta">@{{ u.username }}</div>
+                <div class="row"><i class="fas fa-location-dot"></i><span>{{ (p.city ~ ', ' ~ p.country) if p and p.city and p.country else (p.city or p.country or 'Localisation non renseignée') }}</span></div>
+                <div class="row"><i class="fas fa-phone"></i><span>{{ p.phone if p and p.phone else 'Contact sur demande' }}</span></div>
+                <span class="pill"><i class="fas fa-circle-check"></i> Mécanicien</span>
+            </div>
+            {% else %}
+            <div class="empty"><i class="fas fa-screwdriver-wrench" style="font-size:2rem;color:#9fb3c8;display:block;margin-bottom:12px"></i><h3>Aucun mécanicien trouvé</h3><p>Les profils de mécaniciens apparaîtront ici dès leur inscription.</p></div>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="footer"><div class="container">&copy; 2026 Y-Motors. Tous droits réservés.</div></div>
+    <script src="{{url_for('static', filename='js/site-nav.js')}}"></script>
+</body>
+</html>

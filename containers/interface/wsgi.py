@@ -24,8 +24,111 @@ from containers.shared.domain.models import (
 
 from werkzeug.security import generate_password_hash, check_password_hash
 from sqlalchemy import or_
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+import smtplib
+from email.message import EmailMessage
 
 logger = logging.getLogger(__name__)
+
+
+def _serializer(secret_key: str) -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(secret_key, salt="y-motors-auth")
+
+
+def generate_auth_token(secret_key: str, data: dict) -> str:
+    return _serializer(secret_key).dumps(data)
+
+
+def read_auth_token(secret_key: str, token: str, max_age: int = 60 * 60 * 24) -> dict:
+    return _serializer(secret_key).loads(token, max_age=max_age)
+
+
+def _email_html(title: str, preheader: str, message: str, button_text: str, button_url: str, note: str = "") -> str:
+    note_html = ""
+    if note:
+        note_html = (
+            '<p style="margin:0;font-size:13px;line-height:1.7;color:#6b7785;'
+            'background:#f7f9fc;border:1px solid #edf0f4;padding:12px 14px;border-radius:10px;">'
+            + note
+            + "</p>"
+        )
+    return f"""<!doctype html>
+<html lang="fr">
+  <body style="margin:0;padding:0;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#3f4a56;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{preheader}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7fb;padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e6eaf0;">
+            <tr>
+              <td style="background:linear-gradient(120deg,#18212b 0%,#24384d 100%);padding:28px 32px;text-align:center;">
+                <div style="display:inline-block;background:linear-gradient(135deg,#f59a1a,#ffc66a);color:#18212b;width:52px;height:52px;line-height:52px;border-radius:14px;font-size:24px;font-weight:700;margin-bottom:14px;">&#128663;</div>
+                <div style="font-size:30px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">Y-<span style="color:#ffd38a;">Motors</span></div>
+                <div style="margin-top:8px;font-size:13px;color:rgba(255,255,255,0.78);">La marketplace automobile de confiance</div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:36px 32px 18px 32px;">
+                <h1 style="margin:0 0 16px 0;font-size:24px;line-height:1.3;color:#18212b;">{title}</h1>
+                <p style="margin:0 0 24px 0;font-size:15px;line-height:1.8;color:#4a5563;">{message}</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px 0;">
+                  <tr>
+                    <td align="center" style="background:#1a73e8;border-radius:10px;">
+                      <a href="{button_url}" target="_blank" style="display:inline-block;padding:14px 28px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">{button_text}</a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0 0 10px 0;font-size:13px;line-height:1.7;color:#6b7785;">Si le bouton ne fonctionne pas, copiez-collez ce lien dans votre navigateur :</p>
+                <p style="margin:0 0 18px 0;font-size:13px;line-height:1.7;word-break:break-all;"><a href="{button_url}" style="color:#1a73e8;text-decoration:underline;">{button_url}</a></p>
+                {note_html}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 32px 30px 32px;border-top:1px solid #edf0f4;">
+                <p style="margin:0 0 6px 0;font-size:12px;line-height:1.7;color:#7a8795;">Cet email a été envoyé automatiquement par Y-Motors. Merci de ne pas y répondre directement.</p>
+                <p style="margin:0;font-size:12px;line-height:1.7;color:#7a8795;">&copy; 2026 Y-Motors &bull; Dakar, Sénégal</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>"""
+
+
+def send_email(to_email: str, subject: str, body: str, html_body: str | None = None) -> None:
+    host = os.getenv("MAIL_SERVER", "smtp.gmail.com")
+    port = int(os.getenv("MAIL_PORT", "587"))
+    username = os.getenv("MAIL_USERNAME", "")
+    password = os.getenv("MAIL_PASSWORD", "")
+    sender = os.getenv("MAIL_DEFAULT_SENDER", username)
+    use_tls = os.getenv("MAIL_USE_TLS", "True").lower() == "true"
+    use_ssl = os.getenv("MAIL_USE_SSL", "False").lower() == "true"
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = sender
+    msg["To"] = to_email
+    msg.set_content(body)
+    if html_body:
+        msg.add_alternative(html_body, subtype="html")
+
+    if not username or not password:
+        logger.warning("Email non envoyé (configuration MAIL_* manquante). Sujet=%s Dest=%s", subject, to_email)
+        logger.info("Lien email (dev): %s", body)
+        raise RuntimeError("Configuration email manquante (MAIL_USERNAME/MAIL_PASSWORD)")
+
+    if use_ssl:
+        with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
+            smtp.login(username, password)
+            smtp.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=20) as smtp:
+            if use_tls:
+                smtp.starttls()
+            smtp.login(username, password)
+            smtp.send_message(msg)
 
 
 def _enum_value(value, default=None):
@@ -143,56 +246,289 @@ def create_app() -> Flask:
     def register_page() -> str:
         if current_user() is not None:
             return redirect(url_for("index"))
-        return render_template("register.html")
+        return render_template("register.html", step=1)
 
     @app.post("/register", endpoint="register_post")
     def register_post() -> str:
+        """Étape 1 inscription : email + pseudo, puis envoi d'un lien de vérification."""
         data = request.form or request.get_json(silent=True) or {}
         username = str(data.get("username") or "").strip()
-        email = str(data.get("email") or "").strip()
-        password = str(data.get("password") or "")
-        confirmation = str(data.get("confirmation") or "")
-        role = str(data.get("role") or "dealer")  # type: ignore[arg-type]
+        email = str(data.get("email") or "").strip().lower()
 
-        if not username or not email or not password or not confirmation:
-            flash("Tous les champs sont requis", "danger")
-            return redirect(url_for("register"))
-        if password != confirmation:
-            flash("Les mots de passe ne correspondent pas", "danger")
+        if not username or not email:
+            flash("Email et pseudo requis.", "danger")
             return redirect(url_for("register"))
         if not username.isalnum():
-            flash("Le nom d'utilisateur doit être alphanumérique", "danger")
+            flash("Le nom d'utilisateur doit être alphanumérique.", "danger")
             return redirect(url_for("register"))
 
         db_session = get_db_session()
         try:
-            if (
-                db_session.query(User).filter((User.email == email) | (User.username == username)).first()
-            ) is not None:
-                flash("Email ou pseudo déjà utilisé", "danger")
+            existing = db_session.query(User).filter((User.email == email) | (User.username == username)).first()
+            if existing is not None:
+                if _enum_value(existing.account_status) == "email_pending" and not existing.email_verified_at:
+                    token = generate_auth_token(app.config["SECRET_KEY"], {"uid": existing.id, "purpose": "verify_email", "email": existing.email})
+                    verify_url = url_for("verify_email", token=token, _external=True)
+                    try:
+                        send_email(
+                            existing.email,
+                            "Confirmez votre inscription Y-Motors",
+                            f"Bonjour {existing.username},\n\nCliquez sur ce lien pour confirmer votre email et compléter votre inscription :\n{verify_url}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet email.",
+                            html_body=_email_html(
+                                "Confirmez votre adresse email",
+                                "Confirmez votre email pour continuer votre inscription sur Y-Motors.",
+                                f"Bonjour <strong>{existing.username}</strong>,<br><br>Vous avez demandé à continuer votre inscription sur Y-Motors. Cliquez sur le bouton ci-dessous pour confirmer votre adresse email et accéder à l'étape de complétion de votre profil.",
+                                "Confirmer mon email",
+                                verify_url,
+                                "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet email en toute sécurité."
+                            ),
+                        )
+                        flash("Un nouveau lien de confirmation vous a été envoyé par email.", "success")
+                    except Exception as exc:
+                        logger.error("Envoi email échec: %s", exc)
+                        flash("Impossible d'envoyer l'email pour le moment. Réessayez plus tard.", "danger")
+                    return redirect(url_for("register"))
+                flash("Email ou pseudo déjà utilisé.", "danger")
                 return redirect(url_for("register"))
 
+            temp_password = os.urandom(16).hex()
             user = User(
                 email=email,
                 username=username,
-                password_hash=generate_password_hash(password),
-                role=RoleType[role.upper()],  # DEALER / PARTS_SELLER / DRIVER / MECHANIC
+                password_hash=generate_password_hash(temp_password),
+                role=RoleType.DEALER,
                 account_status=AccountStatus.EMAIL_PENDING,
             )
             db_session.add(user)
             db_session.commit()
-            profile = UserProfile(user_id=user.id)
-            db_session.add(profile)
+            db_session.add(UserProfile(user_id=user.id))
             db_session.commit()
+
+            token = generate_auth_token(app.config["SECRET_KEY"], {"uid": user.id, "purpose": "verify_email", "email": user.email})
+            verify_url = url_for("verify_email", token=token, _external=True)
+            try:
+                send_email(
+                    user.email,
+                    "Confirmez votre inscription Y-Motors",
+                    f"Bonjour {user.username},\n\nBienvenue sur Y-Motors.\nCliquez sur ce lien pour confirmer votre email et compléter votre inscription :\n{verify_url}\n\nCe lien expire dans 24 heures.",
+                    html_body=_email_html(
+                        "Bienvenue sur Y-Motors 👋",
+                        "Confirmez votre email pour finaliser votre inscription sur Y-Motors.",
+                        f"Bonjour <strong>{user.username}</strong>,<br><br>Merci de vous être inscrit sur <strong>Y-Motors</strong>. Pour activer votre compte, confirmez votre adresse email puis complétez votre inscription (mot de passe et informations de profil).",
+                        "Confirmer mon inscription",
+                        verify_url,
+                        "Ce lien expire dans 24 heures. Si vous n'êtes pas à l'origine de cette demande, ignorez cet email."
+                    ),
+                )
+                flash("Inscription initiée. Un lien de confirmation vous a été envoyé par email. Vérifiez votre boîte de réception (et les spams).", "success")
+            except Exception as exc:
+                logger.error("Envoi email échec: %s", exc)
+                flash("Compte créé, mais l'email de confirmation n'a pas pu être envoyé. Vérifiez la configuration mail puis réessayez.", "danger")
+            return redirect(url_for("register"))
+        finally:
+            db_session.close()
+
+    @app.get("/verify-email/<token>", endpoint="verify_email")
+    def verify_email(token: str):
+        try:
+            data = read_auth_token(app.config["SECRET_KEY"], token, max_age=60 * 60 * 24)
+        except SignatureExpired:
+            flash("Le lien de confirmation a expiré. Recommencez l'inscription.", "danger")
+            return redirect(url_for("register"))
+        except BadSignature:
+            flash("Lien de confirmation invalide.", "danger")
+            return redirect(url_for("register"))
+
+        if data.get("purpose") != "verify_email":
+            flash("Lien invalide.", "danger")
+            return redirect(url_for("register"))
+
+        db_session = get_db_session()
+        try:
+            user = db_session.get(User, int(data.get("uid")))
+            if not user or user.email != data.get("email"):
+                flash("Compte introuvable.", "danger")
+                return redirect(url_for("register"))
+            if not user.email_verified_at:
+                user.email_verified_at = datetime.utcnow()
+            user.account_status = AccountStatus.PROFILE_INCOMPLETE
+            db_session.commit()
+
             session.clear()
             session["user_id"] = user.id
             session["user_username"] = user.username
             session["user_role"] = str(_enum_value(user.role)) or "dealer"
+            session["pending_registration"] = True
             session.permanent = True
-            flash("Compte créé. Vérifiez votre e-mail pour activer votre compte.", "success")
-            return redirect(url_for("index"))
+            flash("Email confirmé. Complétez votre inscription.", "success")
+            return redirect(url_for("complete_registration"))
         finally:
             db_session.close()
+
+    @app.get("/complete-registration", endpoint="complete_registration")
+    def complete_registration_page():
+        user = current_user()
+        if not user:
+            flash("Veuillez vous connecter pour compléter votre inscription.", "danger")
+            return redirect(url_for("login"))
+        db_session = get_db_session()
+        try:
+            u = db_session.get(User, user.id)
+            p = u.profile if u else None
+            return render_template("complete_registration.html", user=u, profile=p)
+        finally:
+            db_session.close()
+
+    @app.post("/complete-registration", endpoint="complete_registration_post")
+    def complete_registration_post():
+        user = current_user()
+        if not user:
+            flash("Veuillez vous connecter.", "danger")
+            return redirect(url_for("login"))
+        data = request.form or {}
+        password = str(data.get("password") or "")
+        confirmation = str(data.get("confirmation") or "")
+        role = str(data.get("role") or "dealer")
+        first_name = str(data.get("first_name") or "").strip()
+        last_name = str(data.get("last_name") or "").strip()
+        phone = str(data.get("phone") or "").strip()
+        city = str(data.get("city") or "").strip()
+        country = str(data.get("country") or "").strip()
+
+        if not password or not confirmation:
+            flash("Le mot de passe et la confirmation sont requis.", "danger")
+            return redirect(url_for("complete_registration"))
+        if password != confirmation:
+            flash("Les mots de passe ne correspondent pas.", "danger")
+            return redirect(url_for("complete_registration"))
+        if len(password) < 8:
+            flash("Le mot de passe doit contenir au moins 8 caractères.", "danger")
+            return redirect(url_for("complete_registration"))
+
+        db_session = get_db_session()
+        try:
+            u = db_session.get(User, user.id)
+            if not u:
+                session.clear()
+                return redirect(url_for("login"))
+            u.password_hash = generate_password_hash(password)
+            try:
+                u.role = RoleType[role.upper()]
+            except Exception:
+                pass
+            u.account_status = AccountStatus.ACTIVE
+            profile = db_session.query(UserProfile).filter(UserProfile.user_id == u.id).first()
+            if not profile:
+                profile = UserProfile(user_id=u.id)
+                db_session.add(profile)
+            profile.first_name = first_name or None
+            profile.last_name = last_name or None
+            profile.phone = phone or None
+            profile.city = city or None
+            profile.country = country or None
+            fields = [profile.first_name, profile.last_name, profile.phone, profile.city, profile.country]
+            filled = sum(1 for v in fields if v)
+            profile.completion_rate = int((filled / len(fields)) * 100)
+            profile.profile_completion = profile.completion_rate
+            db_session.commit()
+            session["user_role"] = str(_enum_value(u.role)) or "dealer"
+            session.pop("pending_registration", None)
+            flash("Inscription complétée. Bienvenue sur Y-Motors !", "success")
+            return redirect(url_for("dashboard_page"))
+        finally:
+            db_session.close()
+
+    @app.get("/forgot-password", endpoint="forgot_password")
+    def forgot_password_page():
+        return render_template("forgot_password.html")
+
+    @app.post("/forgot-password", endpoint="forgot_password_post")
+    def forgot_password_post():
+        data = request.form or {}
+        email = str(data.get("email") or "").strip().lower()
+        if not email:
+            flash("Email requis.", "danger")
+            return redirect(url_for("forgot_password"))
+        db_session = get_db_session()
+        try:
+            user = db_session.query(User).filter(User.email == email).first()
+            if user:
+                token = generate_auth_token(app.config["SECRET_KEY"], {"uid": user.id, "purpose": "reset_password", "email": user.email})
+                reset_url = url_for("reset_password", token=token, _external=True)
+                try:
+                    send_email(
+                        user.email,
+                        "Réinitialisation de votre mot de passe Y-Motors",
+                        f"Bonjour {user.username},\n\nCliquez sur ce lien pour réinitialiser votre mot de passe :\n{reset_url}\n\nCe lien expire dans 1 heure. Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.",
+                        html_body=_email_html(
+                            "Réinitialisation du mot de passe",
+                            "Réinitialisez votre mot de passe Y-Motors.",
+                            f"Bonjour <strong>{user.username}</strong>,<br><br>Nous avons reçu une demande de réinitialisation de mot de passe pour votre compte Y-Motors. Cliquez sur le bouton ci-dessous pour choisir un nouveau mot de passe.",
+                            "Réinitialiser mon mot de passe",
+                            reset_url,
+                            "Ce lien expire dans 1 heure. Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet email."
+                        ),
+                    )
+                except Exception as exc:
+                    logger.error("Envoi email reset échec: %s", exc)
+            flash("Si un compte existe pour cet email, un lien de réinitialisation a été envoyé.", "success")
+            return redirect(url_for("login"))
+        finally:
+            db_session.close()
+
+    @app.get("/reset-password/<token>", endpoint="reset_password")
+    def reset_password_page(token: str):
+        try:
+            data = read_auth_token(app.config["SECRET_KEY"], token, max_age=60 * 60)
+        except SignatureExpired:
+            flash("Le lien de réinitialisation a expiré.", "danger")
+            return redirect(url_for("forgot_password"))
+        except BadSignature:
+            flash("Lien de réinitialisation invalide.", "danger")
+            return redirect(url_for("forgot_password"))
+        if data.get("purpose") != "reset_password":
+            flash("Lien invalide.", "danger")
+            return redirect(url_for("forgot_password"))
+        return render_template("reset_password.html", token=token)
+
+    @app.post("/reset-password/<token>", endpoint="reset_password_post")
+    def reset_password_post(token: str):
+        try:
+            data = read_auth_token(app.config["SECRET_KEY"], token, max_age=60 * 60)
+        except SignatureExpired:
+            flash("Le lien de réinitialisation a expiré.", "danger")
+            return redirect(url_for("forgot_password"))
+        except BadSignature:
+            flash("Lien de réinitialisation invalide.", "danger")
+            return redirect(url_for("forgot_password"))
+        if data.get("purpose") != "reset_password":
+            flash("Lien invalide.", "danger")
+            return redirect(url_for("forgot_password"))
+
+        form = request.form or {}
+        password = str(form.get("password") or "")
+        confirmation = str(form.get("confirmation") or "")
+        if not password or len(password) < 8:
+            flash("Le mot de passe doit contenir au moins 8 caractères.", "danger")
+            return redirect(url_for("reset_password", token=token))
+        if password != confirmation:
+            flash("Les mots de passe ne correspondent pas.", "danger")
+            return redirect(url_for("reset_password", token=token))
+
+        db_session = get_db_session()
+        try:
+            user = db_session.get(User, int(data.get("uid")))
+            if not user or user.email != data.get("email"):
+                flash("Compte introuvable.", "danger")
+                return redirect(url_for("forgot_password"))
+            user.password_hash = generate_password_hash(password)
+            db_session.commit()
+            flash("Mot de passe réinitialisé. Vous pouvez vous connecter.", "success")
+            return redirect(url_for("login"))
+        finally:
+            db_session.close()
+
+    # ---- API authentification ----
 
     # ---- API authentification ----
 
@@ -1208,6 +1544,13 @@ def create_app() -> Flask:
             return jsonify({"reply": reply}), 200
         finally:
             db.close()
+    # ---- Routes complémentaires (modules README) ----
+    try:
+        from containers.interface.extra_routes import register_extra_routes
+        register_extra_routes(app, get_db_session)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Routes complémentaires non chargées: %s", exc)
+
     # ---- Alias /api/v1 (compatibilité README) ----
     # Les routes principales sont déclarées sous /api/... ; on expose aussi /api/v1/...
     for rule in list(app.url_map.iter_rules()):

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{url_for('static', filename='dist/output.css')}}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <title>Mon espace | Y-Motors</title>
+    <style>
+        :root{--primary:#1a73e8;--primary-dark:#1259b3;--accent:#f59a1a;--dark:#18212b;--text:#3f4a56;--muted:#6b7785;--bg:#f6f8fb;--white:#fff;--border:#e6eaf0;}
+        *{box-sizing:border-box;margin:0;padding:0} body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+        a{text-decoration:none;color:inherit} .container{max-width:1200px;margin:0 auto;padding:0 24px}
+        .nav{background:#141c24;color:#fff;padding:18px 0}.nav-inner{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+        .brand{display:inline-flex;align-items:center;gap:12px;color:#fff;font-weight:700;font-size:1.45rem}
+        .brand-icon{width:40px;height:40px;background:linear-gradient(135deg,var(--accent),#ffc66a);color:#18212b;border-radius:12px;display:flex;align-items:center;justify-content:center}
+        .brand span span{color:#ffd38a}.nav-links{display:flex;gap:22px;list-style:none;flex-wrap:wrap}.nav-links a{color:rgba(255,255,255,.88);font-weight:500}
+        .hero{padding:40px 0 10px}.hero h1{font-size:1.9rem;color:var(--dark);margin-bottom:6px}.hero p{color:var(--muted)}
+        .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:24px 0 28px}
+        .stat{background:#fff;border:1px solid var(--border);border-radius:16px;padding:22px;box-shadow:0 4px 14px rgba(24,33,43,.04)}
+        .stat .label{color:var(--muted);font-size:.85rem;margin-bottom:6px}.stat .value{font-size:1.8rem;font-weight:700;color:var(--dark)}
+        .grid{display:grid;grid-template-columns:2fr 1fr;gap:24px;padding-bottom:56px}
+        .panel{background:#fff;border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:0 4px 14px rgba(24,33,43,.04)}
+        .panel h2{font-size:1.1rem;color:var(--dark);margin-bottom:16px;display:flex;align-items:center;gap:10px}
+        table{width:100%;border-collapse:collapse;font-size:.9rem}
+        th,td{padding:12px 10px;border-bottom:1px solid #edf0f4;text-align:left;vertical-align:top}
+        th{color:var(--muted);font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}
+        .pill{display:inline-block;padding:5px 10px;border-radius:999px;font-size:.72rem;font-weight:700;background:#eef3f8;color:#516173}
+        .pill.ok{background:#eaf7ef;color:#1f8f4e}.pill.warn{background:#fff4e2;color:#b86d00}
+        .empty{color:var(--muted);padding:18px 0}
+        .list{list-style:none;display:flex;flex-direction:column;gap:12px}
+        .list li{padding-bottom:12px;border-bottom:1px solid #edf0f4}.list li:last-child{border-bottom:none;padding-bottom:0}
+        .muted{color:var(--muted);font-size:.84rem}
+        .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+        .btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:10px;font-weight:600;font-size:.9rem;border:none;cursor:pointer;font-family:inherit}
+        .btn-primary{background:var(--primary);color:#fff}.btn-outline{background:#fff;border:1px solid #d5dde7;color:var(--dark)}
+        @media(max-width:960px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}}
+        @media(max-width:640px){.stats{grid-template-columns:1fr 1fr}}
+    </style>
+    <link rel="stylesheet" href="{{url_for('static', filename='css/site-nav.css')}}">
+</head>
+<body>
+        <nav class="site-nav" id="siteNav">
+        <div class="container nav-inner">
+            <a class="brand" href="/"><span class="brand-icon"><i class="fas fa-car-side"></i></span><span>Y-<span>Motors</span></span></a>
+            <button class="menu-toggle" id="menuToggle" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="navPanel"><i class="fas fa-bars"></i></button>
+            <div class="nav-panel" id="navPanel">
+                <div class="nav-panel-head">
+                    <span class="nav-panel-title">Menu</span>
+                    <button class="nav-close" id="navClose" aria-label="Fermer le menu"><i class="fas fa-times"></i></button>
+                </div>
+                <ul class="nav-links">
+                    <li><a href="/">Accueil</a></li>
+                    <li><a href="/dashboard">Tableau de bord</a></li>
+                    <li><a href="/vehicules">Véhicules</a></li>
+                    <li><a href="/pieces">Pièces</a></li>
+                    <li><a href="/professionnels">Professionnels</a></li>
+                </ul>
+                <div class="nav-auth">
+                    {% if session.get('username') %}
+                        <span class="nav-user"><i class="fas fa-user-circle"></i> {{ session.get('username') }}</span>
+                        <a href="{{ url_for('logout') }}" class="btn-nav outline">Déconnexion</a>
+                    {% else %}
+                        <a href="{{ url_for('login') }}" class="link-login">Connexion</a>
+                        <a href="{{ url_for('register') }}" class="btn-nav primary">Créer un compte</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="nav-overlay" id="navOverlay"></div>
+    </nav>
+
+    <div class="container">
+        <div class="hero">
+            <h1>Bonjour, {{ user.username }} 👋</h1>
+            <p>Gérez vos annonces, vos boutiques et vos demandes depuis votre espace.</p>
+        </div>
+
+        <div class="stats">
+            <div class="stat"><div class="label">Mes véhicules</div><div class="value">{{ vehicles|length }}</div></div>
+            <div class="stat"><div class="label">Mes pièces</div><div class="value">{{ parts|length }}</div></div>
+            <div class="stat"><div class="label">Mes boutiques</div><div class="value">{{ shops|length }}</div></div>
+            <div class="stat"><div class="label">Réservations</div><div class="value">{{ bookings|length }}</div></div>
+        </div>
+
+        <div class="grid">
+            <div class="panel">
+                <h2><i class="fas fa-car" style="color:var(--primary)"></i> Mes véhicules</h2>
+                {% if vehicles %}
+                <div style="overflow:auto">
+                <table>
+                    <thead><tr><th>Véhicule</th><th>Prix</th><th>Statut</th><th>Mode</th></tr></thead>
+                    <tbody>
+                    {% for v in vehicles %}
+                        <tr>
+                            <td><a href="/vehicules/{{ v.id }}" style="color:var(--primary);font-weight:600">{{ v.brand }} {{ v.model }}</a><div class="muted">{{ v.vehicle_type or '' }}</div></td>
+                            <td>{{ "{:,.0f}".format(v.price).replace(',', ' ') }} FCFA</td>
+                            <td><span class="pill {% if v.status.value == 'PUBLISHED' %}ok{% elif v.status.value in ['BROUILLON','PENDING_VALIDATION'] %}warn{% endif %}">{{ v.status.value if v.status.value else v.status }}</span></td>
+                            <td>{{ v.sale_mode }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                </div>
+                {% else %}
+                    <p class="empty">Vous n'avez pas encore publié de véhicule.</p>
+                {% endif %}
+                <div class="actions">
+                    <a class="btn btn-primary" href="/vehicules"><i class="fas fa-search"></i> Voir les annonces</a>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2><i class="fas fa-bell" style="color:var(--accent)"></i> Notifications</h2>
+                {% if notifications %}
+                    <ul class="list">
+                    {% for n in notifications %}
+                        <li>
+                            <div style="font-weight:600;color:var(--dark);font-size:.9rem">{{ n.title or n.type }}</div>
+                            <div class="muted">{{ n.content or '' }}</div>
+                        </li>
+                    {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="empty">Aucune notification pour le moment.</p>
+                {% endif %}
+
+                <h2 style="margin-top:24px"><i class="fas fa-calendar-check" style="color:#2f9e5a"></i> Réservations récentes</h2>
+                {% if bookings %}
+                    <ul class="list">
+                    {% for b in bookings %}
+                        <li>
+                            <div style="font-weight:600;color:var(--dark);font-size:.9rem">Réservation #{{ b.id }}</div>
+                            <div class="muted">Véhicule #{{ b.vehicle_id }} · {{ b.status.value if b.status.value else b.status }}</div>
+                        </li>
+                    {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="empty">Aucune réservation pour le moment.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <script src="{{url_for('static', filename='js/site-nav.js')}}"></script>
+</body>
+</html>
