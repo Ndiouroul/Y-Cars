@@ -2,7 +2,7 @@
 {% from "partials/macros.html" import csrf, page_head %}
 {% block title %}Sécurité{% endblock %}
 {% block main %}
-{% call page_head('Sécurité du compte', 'Mot de passe et appareils connectés') %}{% endcall %}
+{% call page_head('Sécurité et données', 'Mot de passe, appareils connectés, accès API, données personnelles') %}{% endcall %}
 <div class="grid g2">
   <div class="card"><div class="card-head"><h3>Changer de mot de passe</h3></div><div class="card-body">
     <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="password">
@@ -14,5 +14,21 @@
     {% for s in sessions %}<tr><td><strong>{{ s.user_agent[:60] or 'Appareil' }}</strong><div class="small muted">{{ s.ip }} · depuis le {{ s.created_at | dt }} · vu le {{ s.last_seen_at | dt }}</div></td>
       <td class="right">{% if s.id == current_sid %}<span class="badge green">Cet appareil</span>{% else %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="revoke"><input type="hidden" name="session_id" value="{{ s.id }}"><button class="btn btn-sm btn-outline">Déconnecter</button></form>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div></div>
+</div>
+<div class="grid g2" style="margin-top:1rem;align-items:start">
+  <div class="card"><div class="card-head"><h3>Jetons d'API (application mobile, intégrations)</h3></div><div class="card-body">
+    {% if new_token %}<div class="notice"><strong>Nouveau jeton — copiez-le maintenant, il ne sera plus affiché :</strong><div class="mono" style="word-break:break-all;user-select:all">{{ new_token }}</div></div>{% endif %}
+    <form class="form row" method="post">{{ csrf() }}<input type="hidden" name="action" value="token"><input name="name" placeholder="Nom (ex. Téléphone)" maxlength="80" class="grow"><button class="btn btn-sm">Créer un jeton</button></form>
+    <table class="table" style="margin-top:.8rem"><tbody>{% for t in tokens %}<tr><td><strong>{{ t.name }}</strong><div class="small muted">créé le {{ t.created_at | dt }} · expire le {{ t.expires_at | dt('%d/%m/%Y') }}{% if t.last_used_at %} · utilisé le {{ t.last_used_at | dt }}{% endif %}</div></td>
+      <td class="right"><form method="post">{{ csrf() }}<input type="hidden" name="action" value="revoke_token"><input type="hidden" name="token_id" value="{{ t.id }}"><button class="btn btn-sm btn-outline">Révoquer</button></form></td></tr>
+    {% else %}<tr><td class="muted">Aucun jeton actif.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card"><div class="card-head"><h3>Mes données personnelles</h3></div><div class="card-body">
+    <p class="small">Téléchargez l'ensemble des données associées à votre compte.</p>
+    <a class="btn btn-sm btn-outline" href="{{ url_for('auth.export') }}"><i class="fa-solid fa-download"></i> Exporter mes données (JSON)</a>
+    <hr style="margin:1rem 0;border:0;border-top:1px solid var(--line)">
+    <p class="small"><strong>Supprimer mon compte</strong> : vos annonces sont retirées, vos données personnelles anonymisées ; l'historique comptable et les journaux d'audit obligatoires sont conservés.</p>
+    <form class="form" method="post" data-confirm="Supprimer définitivement votre compte ?">{{ csrf() }}<input type="hidden" name="action" value="delete">
+      <div class="field"><label>Mot de passe</label><input type="password" name="password" required autocomplete="current-password"></div>
+      <button class="btn btn-danger btn-sm">Supprimer mon compte</button></form></div></div>
 </div>
 {% endblock %}

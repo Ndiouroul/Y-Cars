@@ -1,0 +1,10 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, badge, empty %}
+{% block title %}Devis{% endblock %}
+{% block main %}
+{% call page_head('Devis', 'Propositions envoyées et reçues, avec leurs révisions') %}{% endcall %}
+{% if rows %}<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Objet</th><th>Sens</th><th>Montant</th><th>Valide jusqu'au</th><th>Statut</th></tr></thead><tbody>
+{% for q in rows %}<tr><td class="mono"><a href="{{ url_for('public.quote', quote_id=q.id) }}">{{ q.number }}</a>{% if q.revision > 1 %} <span class="small muted">v{{ q.revision }}</span>{% endif %}</td><td>{{ q.subject }}</td>
+  <td class="small">{{ 'Envoyé' if q.provider_id == current_user.id else 'Reçu' }}</td><td>{{ q.amount | fcfa }}</td><td class="small">{{ q.valid_until | dt('%d/%m/%Y') }}</td><td>{{ badge(q.status) }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}{{ empty('fa-file-signature', 'Aucun devis.') }}{% endif %}
+{% endblock %}

@@ -1,21 +1,20 @@
 """Tâches planifiées (worker Y-Motors).
 
-À chaque tick : expiration des réservations de quantité et des propositions sans réponse, alertes de commandes non
-prises en charge, file de validation IA, menus programmés, transmissions / réconciliation Y-Transit, relais de
-l'outbox vers Redpanda (si configuré), comptabilisation.
-Une fois par jour (verrou JobRun) : expiration des abonnements, relevés IA, paiements abandonnés, purge des
-journaux techniques.
+À chaque tick : file de validation Y-GPU (réessais, backoff, dead letter), file d'emails, expiration des
+réservations et demandes sans réponse, relais de l'outbox vers Redpanda (si configuré), comptabilisation.
+Une fois par jour (verrou JobRun) : échéances des forfaits, frais impayés, paiements mobiles abandonnés,
+alertes de revue humaine en retard, purge des conversations IA et des journaux techniques.
 """
 import logging
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 
 from ..db import Session
-from ..models import ApiRequestLog, Order, Payment
+from ..models import ApiRequestLog
 from ..utils import utcnow
-from . import accounts, catalog, orders, settings, transit, validation
-from .common import claim_job, finish_job
+from . import assistant, bookings, mailer, payments, requests, subscriptions, validation
+from .common import claim_job, finish_job, notify_many
 
 log = logging.getLogger("ymotors.jobs")
 
@@ -30,52 +29,36 @@ def _step(report, name, fn):
         report[name] = "error"
 
 
-def alert_unconfirmed():
-    """Commande reçue sans prise en charge en caisse au-delà du délai : alerte (README 2 §15)."""
-    limit = utcnow() - timedelta(minutes=settings.current()["orders"]["unconfirmed_alert_min"])
-    n = 0
-    for o in Session.scalars(select(Order).where(Order.status == "received", Order.received_at <= limit).limit(200)):
-        orders._staff_notify(o, ("orders.check", "orders.cancel"), f"Commande en attente : {o.number}",
-                             "Aucune prise en charge en caisse.")
-        n += 1
-    return n
-
-
-def cleanup_payments():
-    """Paiements mobiles jamais confirmés après 24 h : annulés (la commande reste à régler autrement)."""
-    n = 0
-    for p in Session.scalars(select(Payment).where(Payment.status == "pending",
-                                                   Payment.created_at <= utcnow() - timedelta(hours=24))):
-        p.status, p.note = "cancelled", "Abandonné (24 h sans confirmation)"
-        if p.purpose == "order":
-            o = Session.get(Order, p.purpose_id)
-            if o and o.payment_status == "pending":
-                o.payment_status = "unpaid"
-        n += 1
-    return n
+def alert_overdue_reviews():
+    late = validation.overdue_reviews()
+    if late:
+        from .trust import moderators
+        notify_many(moderators(), "moderation", f"{len(late)} validation(s) en attente au-delà du délai",
+                    link="/admin/validations", dedup_key=f"late-reviews:{utcnow():%Y%m%d}")
+    return len(late)
 
 
 def tick():
     report = {}
-    _step(report, "holds_released", orders.expire_holds)
-    _step(report, "proposals_expired", orders.expire_proposals)
-    _step(report, "unconfirmed_alerts", alert_unconfirmed)
-    _step(report, "menus", catalog.run_menu_schedule)
     _step(report, "validations", validation.process_queue)
-    _step(report, "transit", transit.process_pending)
+    _step(report, "mails", mailer.process_queue)
+    _step(report, "bookings_expired", bookings.expire_stale)
+    _step(report, "requests_expired", requests.expire_stale)
     try:
         from . import relay
         _step(report, "relay", relay.publish_pending)
     except ImportError:
         pass
-    day = accounts.local_now().date()
+    day = utcnow().date()
     run = claim_job("daily", f"daily:{day.isoformat()}")
     Session.commit()
     if run:
         daily = {}
-        _step(daily, "subscriptions", accounts.expire_subscriptions)
-        _step(daily, "ai_statements", validation.monthly_statements)
-        _step(daily, "payments_cleaned", cleanup_payments)
+        _step(daily, "subscriptions", subscriptions.process_due)
+        _step(daily, "charges_overdue", subscriptions.process_overdue)
+        _step(daily, "payments_cleaned", payments.cleanup_stale)
+        _step(daily, "reviews_late", alert_overdue_reviews)
+        _step(daily, "assistant_purged", assistant.purge)
         _step(daily, "api_logs_purged", lambda: Session.execute(delete(ApiRequestLog).where(
             ApiRequestLog.created_at < utcnow() - timedelta(days=30))).rowcount)
         finish_job(run, **{k: str(v) for k, v in daily.items()})

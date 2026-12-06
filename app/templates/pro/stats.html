@@ -1,0 +1,25 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, stat %}
+{% block title %}Statistiques{% endblock %}
+{% block main %}
+{% call page_head('Statistiques', s.days ~ ' derniers jours') %}<div class="chips">{% for d in (7, 30, 90, 365) %}<a class="chip {{ 'active' if s.days == d }}" href="{{ url_for('pro.statistics', jours=d) }}">{{ d }} j</a>{% endfor %}</div>{% endcall %}
+<div class="grid g4">
+  {{ stat('Vues', s.views, 'fa-eye') }}
+  {{ stat('Contacts', s.totals.contact, 'fa-comments', ('taux ' ~ s.contact_rate ~ ' %') if s.contact_rate is not none else '') }}
+  {{ stat('Favoris', s.totals.favorite, 'fa-heart') }}
+  {{ stat('Ventes déclarées', s.sales | fcfa, 'fa-sack-dollar') }}
+</div>
+<div class="grid g3" style="margin-top:1rem">
+  {{ stat('Demandes répondues', s.responses, 'fa-reply') }}
+  {{ stat('Demandes remportées', s.won, 'fa-trophy', ('taux ' ~ s.win_rate ~ ' %') if s.win_rate is not none else '') }}
+  {{ stat('Demandes de réservation', s.totals.booking_request, 'fa-calendar-plus') }}
+</div>
+<div class="grid g2" style="margin-top:1rem;align-items:start">
+  {% for m in ('vehicle_view', 'part_view', 'profile_view', 'shop_view', 'contact') if s.totals[m] %}
+  {% set series = s.series[m] %}{% set mx = series.values() | max if series else 0 %}
+  <div class="card card-body"><h3>{{ metrics[m] }}</h3><div class="spark">{% for d, v in series | dictsort %}<i title="{{ d }} : {{ v }}" style="height:{{ (100 * v / mx) if mx else 0 }}%"></i>{% endfor %}</div></div>{% endfor %}
+  <div class="card"><div class="card-head"><h3>Réservations</h3></div><div class="card-body"><dl class="kv">{% for k, n in s.bookings.items() %}<dt>{{ BSTATUS.get(k, k) }}</dt><dd>{{ n }}</dd>{% else %}<dt class="muted">Aucune</dt><dd></dd>{% endfor %}</dl></div></div>
+  <div class="card"><div class="card-head"><h3>Devis</h3></div><div class="card-body"><dl class="kv">{% for k, n in s.quotes.items() %}<dt>{{ QSTATUS.get(k, k) }}</dt><dd>{{ n }}</dd>{% else %}<dt class="muted">Aucun</dt><dd></dd>{% endfor %}</dl></div></div>
+  {% if s.top %}<div class="card"><div class="card-head"><h3>Annonces les plus vues</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Annonce</th><th class="right">Vues</th><th class="right">Contacts</th></tr></thead><tbody>{% for name, v, c in s.top %}<tr><td>{{ name }}</td><td class="right">{{ v }}</td><td class="right">{{ c }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+</div>
+{% endblock %}

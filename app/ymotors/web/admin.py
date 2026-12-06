@@ -1,17 +1,17 @@
-"""Administration Y-Motors /admin : qualification alimentaire, revue des validations IA, référentiels, packages,
-paramètres versionnés, établissements, commandes et missions (supervision), paiements de la plateforme,
-retraits GPU, avis, comptabilité, équipe, comptes, audit, observabilité."""
+"""Administration Y-Motors /admin (§27) : validations Y-GPU, annonces, boutiques, comptes, vérifications,
+signalements, évaluations, référentiels et forfaits, paramètres versionnés, paiements et frais, retraits GPU,
+comptabilité, équipe, audit, observabilité."""
 import json
 from datetime import timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from ..db import Session
-from ..models import (ApiRequestLog, AuditLog, BusinessAccount, Establishment, Item, JobRun, Order, OutboxEvent,
-                      RoleAssignment, User, ValidationJob)
-from ..services import (access, accounting_client, accounts, gpu, identity, orders, payments, quality, referentials,
-                        settings, stats, transit, validation)
+from ..models import (ApiRequestLog, AuditLog, JobRun, OutboxEvent, Part, PublicationCharge, Review, RoleAssignment,
+                      Shop, User, ValidationRequest, Vehicle, VerificationRecord)
+from ..services import (access, accounting_client, gpu, identity, parts, payments, referentials, search, settings,
+                        shops, stats, subscriptions, trust, validation, vehicles)
 from ..utils import DomainError, utcnow
 from .helpers import base_url
 
@@ -37,63 +37,173 @@ def render(template, **ctx):
     return render_template(template, roles=access.ROLES, **ctx)
 
 
+def _like(q):
+    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 @bp.route("/")
 def home():
-    return render("admin/home.html", s=stats.platform_overview(),
-                  to_qualify=len(accounts.accounts_to_qualify()), to_review=len(validation.review_queue()),
-                  pending_payments=len(payments.platform_pending()),
-                  withdrawals=len(gpu.withdrawals(status="requested")))
+    return render("admin/home.html", s=stats.platform_overview(), to_review=len(validation.queue()),
+                  late=len(validation.overdue_reviews()), pending_payments=len(payments.pending()),
+                  withdrawals=len(gpu.withdrawals(status="requested")),
+                  verifications=Session.scalar(select(func.count()).select_from(VerificationRecord)
+                                               .where(VerificationRecord.status == "pending")) or 0,
+                  top=search.top_terms(), zero=search.zero_result_terms())
 
 
-# ------------------------------------------------------------------ qualification alimentaire
-@bp.route("/qualification", methods=["GET", "POST"])
-def qualification():
-    need("admin", "moderator")
-    if request.method == "POST":
-        accounts.qualify(g.user, request.form.get("account_id"), request.form.get("decision"), request.form.get("note"))
-        flash("Décision enregistrée.", "success")
-        return redirect(url_for("admin.qualification"))
-    return render("admin/qualification.html", rows=accounts.accounts_to_qualify(),
-                  classes=referentials.SELLER_CLASSES, activities=referentials.activity_map(),
-                  recent=Session.scalars(select(BusinessAccount).order_by(BusinessAccount.created_at.desc())
-                                         .limit(50)).all())
-
-
-# ------------------------------------------------------------------ validations IA à revoir
+# ------------------------------------------------------------------ validations Y-GPU (§19, §27.2)
 @bp.route("/validations", methods=["GET", "POST"])
 def validations():
     need("admin", "moderator")
     if request.method == "POST":
-        validation.human_review(g.user, request.form.get("job_id"), request.form.get("decision"),
-                                request.form.get("note"))
-        flash("Revue enregistrée.", "success")
+        f = request.form
+        if f.get("action") == "retry":
+            validation.retry(g.user, f.get("req_id"))
+            flash("Demande relancée.", "success")
+        else:
+            validation.review(g.user, f.get("req_id"), f.get("decision"), f.get("note"))
+            flash("Décision enregistrée.", "success")
         return redirect(url_for("admin.validations"))
-    queue = validation.review_queue()
-    return render("admin/validations.html", queue=queue, items={j.id: Session.get(Item, j.item_id) for j in queue},
-                  recent=Session.scalars(select(ValidationJob).order_by(ValidationJob.created_at.desc()).limit(40)).all(),
-                  categories={c.code: c for c in referentials.categories(False)})
+    queue = validation.queue()
+    entities = {r.id: validation.handler(r.entity_type).load(r.entity_id) for r in queue}
+    recent = Session.scalars(select(ValidationRequest).where(ValidationRequest.status == "decided")
+                             .order_by(ValidationRequest.decided_at.desc()).limit(40)).all()
+    return render("admin/validations.html", queue=queue, entities=entities,
+                  results={r.id: validation.results_of(r) for r in queue}, recent=recent,
+                  late={r.id for r in validation.overdue_reviews()})
 
 
-# ------------------------------------------------------------------ référentiels et paramètres
+@bp.route("/validations/<req_id>")
+def validation_detail(req_id):
+    need("admin", "moderator")
+    req = Session.get(ValidationRequest, req_id) or abort(404)
+    h = validation.handler(req.entity_type)
+    entity = h.load(req.entity_id)
+    return render("admin/validation.html", req=req, entity=entity, results=validation.results_of(req),
+                  versions=validation.versions(req.entity_type, req.entity_id),
+                  payload=h.validation_payload(entity) if entity else {},
+                  owner=Session.get(User, req.owner_id))
+
+
+# ------------------------------------------------------------------ annonces et boutiques (§27.3, §27.4)
+@bp.route("/annonces", methods=["GET", "POST"])
+def listings():
+    need("admin", "moderator", "support")
+    if request.method == "POST":
+        need("admin", "moderator")
+        f = request.form
+        if f.get("kind") == "vehicle":
+            vehicles.moderate(g.user, f.get("id"), f.get("action"), f.get("reason"))
+        elif f.get("kind") == "part":
+            parts.moderate(g.user, f.get("id"), f.get("action"), f.get("reason"))
+        elif f.get("kind") == "history":
+            vehicles.verify_history(g.user, f.get("id"))
+        else:
+            abort(400)
+        flash("Annonce mise à jour.", "success")
+        return redirect(url_for("admin.listings", type=f.get("kind"), q=f.get("q", "")))
+    kind = request.args.get("type", "vehicle")
+    q = (request.args.get("q") or "").strip()[:60]
+    status = request.args.get("statut") or None
+    if kind == "part":
+        query = select(Part).order_by(Part.updated_at.desc()).limit(200)
+        if q:
+            query = query.where(or_(Part.name.ilike(_like(q), escape="\\"), Part.manufacturer_reference.ilike(
+                _like(q), escape="\\")))
+        if status:
+            query = query.where(Part.status == status)
+        labels = parts.STATUS
+    else:
+        query = select(Vehicle).order_by(Vehicle.updated_at.desc()).limit(200)
+        if q:
+            query = query.where(or_(Vehicle.brand.ilike(_like(q), escape="\\"), Vehicle.model.ilike(_like(q), escape="\\")))
+        if status:
+            query = query.where(Vehicle.status == status)
+        labels = vehicles.STATUS
+    return render("admin/listings.html", rows=Session.scalars(query).all(), kind=kind, q=q, status=status or "",
+                  labels=labels, counts=(parts if kind == "part" else vehicles).counts_by_status())
+
+
+@bp.route("/boutiques", methods=["GET", "POST"])
+def shop_list():
+    need("admin", "moderator", "support")
+    if request.method == "POST":
+        need("admin", "moderator")
+        shops.moderate(g.user, request.form.get("shop_id"), request.form.get("status"), request.form.get("reason"))
+        flash("Boutique mise à jour.", "success")
+        return redirect(url_for("admin.shop_list", q=request.form.get("q", "")))
+    q = (request.args.get("q") or "").strip()[:60]
+    query = select(Shop).order_by(Shop.created_at.desc()).limit(200)
+    if q:
+        query = query.where(or_(Shop.name.ilike(_like(q), escape="\\"), Shop.city.ilike(_like(q), escape="\\")))
+    return render("admin/shops.html", rows=Session.scalars(query).all(), q=q, STATUS=shops.STATUS)
+
+
+# ------------------------------------------------------------------ confiance (§18)
+@bp.route("/signalements", methods=["GET", "POST"])
+def reports():
+    need("admin", "moderator")
+    if request.method == "POST":
+        trust.handle_report(g.user, request.form.get("report_id"), request.form.get("status"),
+                            request.form.get("resolution"))
+        flash("Signalement mis à jour.", "success")
+        return redirect(url_for("admin.reports"))
+    status = request.args.get("statut") or None
+    rows = trust.reports(status)
+    return render("admin/reports.html", rows=rows, status=status or "", targets=trust.REPORT_TARGETS,
+                  reasons=referentials.mapping("report_reason"),
+                  reporters={u.id: u for u in Session.scalars(select(User).where(
+                      User.id.in_({r.reporter_id for r in rows} or {""})))})
+
+
+@bp.route("/evaluations", methods=["GET", "POST"])
+def reviews():
+    need("admin", "moderator")
+    if request.method == "POST":
+        trust.moderate_review(g.user, request.form.get("review_id"), request.form.get("action"),
+                              request.form.get("note"))
+        flash("Évaluation modérée.", "success")
+        return redirect(url_for("admin.reviews"))
+    rows = Session.scalars(select(Review).order_by(Review.created_at.desc()).limit(200)).all()
+    ids = {r.author_id for r in rows} | {r.target_user_id for r in rows}
+    return render("admin/reviews.html", rows=rows,
+                  users={u.id: u for u in Session.scalars(select(User).where(User.id.in_(ids or {""})))})
+
+
+@bp.route("/verifications", methods=["GET", "POST"])
+def verifications():
+    need("admin", "moderator")
+    if request.method == "POST":
+        trust.review_verification(g.user, request.form.get("rec_id"), request.form.get("status"),
+                                  request.form.get("note"))
+        flash("Vérification traitée.", "success")
+        return redirect(url_for("admin.verifications"))
+    rows = Session.scalars(select(VerificationRecord).order_by(VerificationRecord.status != "pending",
+                                                               VerificationRecord.created_at.desc()).limit(200)).all()
+    return render("admin/verifications.html", rows=rows, types=trust.VERIFICATIONS,
+                  users={u.id: u for u in Session.scalars(select(User).where(
+                      User.id.in_({r.user_id for r in rows} or {""})))})
+
+
+# ------------------------------------------------------------------ référentiels, forfaits, paramètres (§27.5)
 @bp.route("/referentiels", methods=["GET", "POST"])
 def referentials_page():
     need("admin", "moderator")
+    kind = request.values.get("kind") or "vehicle_category"
+    if kind not in referentials.KINDS:
+        abort(404)
     if request.method == "POST":
         f = request.form
-        kind = f.get("ref")
-        if kind == "activity":
-            referentials.save_activity(g.user, f, f.get("id") or None)
-        elif kind == "category":
-            referentials.save_category(g.user, f, f.get("id") or None)
-        elif kind == "plan":
+        if f.get("ref") == "plan":
+            need("admin")
             referentials.save_plan(g.user, f.get("id"), f)
         else:
-            abort(400)
+            referentials.save_entry(g.user, kind, f, f.get("id") or None)
         flash("Référentiel mis à jour.", "success")
-        return redirect(url_for("admin.referentials_page"))
-    return render("admin/referentials.html", activities=referentials.activities(False),
-                  categories=referentials.categories(False), plans=referentials.plans(False),
-                  kinds=referentials.KINDS, families=referentials.FAMILIES)
+        return redirect(url_for("admin.referentials_page", kind=kind))
+    return render("admin/referentials.html", kind=kind, kinds=referentials.KINDS,
+                  rows=referentials.entries(kind, active_only=False), plans=referentials.plans(active_only=False),
+                  types=referentials.PLAN_TYPES, brands=referentials.entries("brand", active_only=False))
 
 
 @bp.route("/parametres", methods=["GET", "POST"])
@@ -112,87 +222,33 @@ def settings_page():
                   versions=settings.versions())
 
 
-# ------------------------------------------------------------------ établissements et commandes
-@bp.route("/etablissements", methods=["GET", "POST"])
-def establishments():
-    if request.method == "POST":
-        need("admin", "moderator")
-        f = request.form
-        if f.get("action") == "suspend":
-            accounts.suspend(g.user, f.get("establishment_id"), f.get("reason"))
-            flash("Établissement suspendu.", "success")
-        return redirect(url_for("admin.establishments", q=f.get("q", "")))
-    q = (request.args.get("q") or "").strip()[:60]
-    query = select(Establishment).order_by(Establishment.created_at.desc()).limit(200)
-    if q:
-        query = query.where(func.lower(Establishment.name).like(f"%{q.lower()}%"))
-    rows = Session.scalars(query).all()
-    return render("admin/establishments.html", rows=rows, q=q, statuses={e.id: accounts.public_status(e) for e in rows})
-
-
-@bp.route("/commandes")
-def orders_page():
-    need("admin", "support", "moderator")
-    status = request.args.get("statut") or None
-    query = select(Order).order_by(Order.created_at.desc()).limit(200)
-    if status:
-        query = query.where(Order.status == status)
-    q = (request.args.get("q") or "").strip()[:30]
-    if q:
-        query = query.where(Order.number.like(f"%{q}%"))
-    return render("admin/orders.html", rows=Session.scalars(query).all(), labels=orders.LABELS, status=status or "", q=q)
-
-
-@bp.route("/commandes/<order_id>")
-def order_page(order_id):
-    need("admin", "support", "moderator")
-    order = Session.get(Order, order_id) or abort(404)
-    mission = transit.mission_of(order)
-    return render("admin/order.html", order=order, labels=orders.LABELS, events=orders.events(order),
-                  pays=orders.payments_of(order), mission=mission, mission_labels=transit.STATUS_LABELS,
-                  transit_events=transit.events_of(mission) if mission else [])
-
-
-@bp.route("/transit")
-def transit_page():
-    need("admin", "support")
-    return render("admin/transit.html", missions=transit.missions(None, request.args.get("statut") or None),
-                  labels=transit.STATUS_LABELS, configured=transit.configured(), status=request.args.get("statut", ""))
-
-
-# ------------------------------------------------------------------ paiements de la plateforme, retraits GPU
+# ------------------------------------------------------------------ paiements, frais, retraits GPU (§27.5)
 @bp.route("/paiements", methods=["GET", "POST"])
 def payments_page():
     need("admin", "accountant")
     if request.method == "POST":
         f = request.form
         if f.get("action") == "confirm":
-            payments.confirm_platform_payment(g.user, f.get("payment_id"), f.get("reference"))
+            payments.confirm_by_staff(g.user, f.get("payment_id"), f.get("reference"))
             flash("Paiement confirmé.", "success")
+        elif f.get("action") == "waive":
+            subscriptions.waive(g.user, f.get("charge_id"), f.get("reason"))
+            flash("Frais annulé.", "success")
         elif f.get("action") == "withdrawal":
             gpu.process_withdrawal(g.user, f.get("withdrawal_id"), f.get("outcome"), f.get("receipt", ""),
                                    f.get("note", ""))
             flash("Retrait traité.", "success")
         return redirect(url_for("admin.payments_page"))
-    pending, wds = payments.platform_pending(), gpu.withdrawals()
-    ids = {p.payer_user_id for p in pending} | {w.user_id for w in wds}
-    return render("admin/payments.html", pending=pending, methods=payments.METHODS, withdrawals=wds,
-                  users={u.id: u for u in Session.scalars(select(User).where(User.id.in_(ids or {""})))},
-                  account_names={a.id: a.name for a in Session.scalars(select(BusinessAccount).where(
-                      BusinessAccount.id.in_({p.account_id for p in pending} or {""})))})
+    pending, wds = payments.pending(), gpu.withdrawals()
+    due = Session.scalars(select(PublicationCharge).where(PublicationCharge.status == "due")
+                          .order_by(PublicationCharge.due_at).limit(200)).all()
+    ids = {p.payer_user_id for p in pending} | {w.user_id for w in wds} | {c.user_id for c in due}
+    return render("admin/payments.html", pending=pending, methods=payments.METHODS, withdrawals=wds, due=due,
+                  recent=payments.all_payments(100), now=utcnow(),
+                  users={u.id: u for u in Session.scalars(select(User).where(User.id.in_(ids or {""})))})
 
 
-@bp.route("/avis", methods=["GET", "POST"])
-def ratings():
-    need("admin", "moderator")
-    if request.method == "POST":
-        quality.moderate(g.user, request.form.get("rating_id"), request.form.get("status"), request.form.get("note"))
-        flash("Avis modéré.", "success")
-        return redirect(url_for("admin.ratings"))
-    return render("admin/ratings.html", rows=quality.recent_for_moderation())
-
-
-# ------------------------------------------------------------------ comptabilité (plateforme et établissements)
+# ------------------------------------------------------------------ comptabilité (plateforme et professionnels)
 @bp.route("/comptabilite", methods=["GET", "POST"])
 def accounting():
     need("admin", "accountant")
@@ -210,7 +266,9 @@ def accounting():
         return redirect(url_for("admin.accounting", scope_id=f.get("scope_id", "")))
     filters = accounting_client.scope_filters(g.user, {"scope_id": request.args.get("scope_id")})
     params = {"start": request.args.get("start"), "end": request.args.get("end"), **filters}
-    names = {e.id: e.name for e in Session.scalars(select(Establishment))}
+    names = {s.id: s.name for s in Session.scalars(select(Shop))}
+    names.update({f"user:{u.id}": u.display_name for u in Session.scalars(select(User).where(User.role.in_(
+        tuple(access.PRO_ROLES))))})
     names["platform"] = "Plateforme Y-Motors"
     return render("admin/accounting.html", data=accounting_client.call("dashboard", params, g.user),
                   report=accounting_client.call("report", {**params, "group_by": "scope_id"}, g.user),
@@ -240,17 +298,23 @@ def team():
 
 @bp.route("/comptes", methods=["GET", "POST"])
 def users():
-    need("admin", "support")
+    need("admin", "support", "moderator")
     if request.method == "POST":
+        need("admin", "moderator")
         identity.set_account_state(g.user, request.form.get("user_id"), request.form.get("state"),
                                    request.form.get("reason"))
         flash("Compte mis à jour.", "success")
         return redirect(url_for("admin.users", q=request.form.get("q", "")))
     q = (request.args.get("q") or "").strip()[:80].lower()
-    query = select(User).order_by(User.created_at.desc()).limit(100)
+    role = request.args.get("role") or None
+    query = select(User).order_by(User.created_at.desc()).limit(150)
     if q:
-        query = query.where(func.lower(User.email).like(f"%{q}%") | func.lower(User.pseudo).like(f"%{q}%"))
-    return render("admin/users.html", rows=Session.scalars(query).all(), q=q)
+        query = query.where(or_(func.lower(User.email).like(_like(q), escape="\\"),
+                                func.lower(User.pseudo).like(_like(q), escape="\\")))
+    if role:
+        query = query.where(User.role == role)
+    return render("admin/users.html", rows=Session.scalars(query).all(), q=q, role=role or "",
+                  states=identity.STATES, account_roles=access.ACCOUNT_ROLES)
 
 
 @bp.route("/audit")
@@ -266,7 +330,8 @@ def observability():
     since = utcnow() - timedelta(hours=24)
     api = Session.execute(select(ApiRequestLog.status_code, func.count(), func.avg(ApiRequestLog.duration_ms))
                           .where(ApiRequestLog.created_at >= since).group_by(ApiRequestLog.status_code)).all()
-    return render("admin/observability.html", api=api,
+    vstats = Session.execute(select(ValidationRequest.status, func.count()).group_by(ValidationRequest.status)).all()
+    return render("admin/observability.html", api=api, validation_stats=vstats,
                   jobs=Session.scalars(select(JobRun).order_by(JobRun.started_at.desc()).limit(20)).all(),
                   outbox=Session.scalar(select(func.count()).select_from(OutboxEvent)) or 0,
                   last_events=Session.scalars(select(OutboxEvent).order_by(OutboxEvent.seq.desc()).limit(30)).all(),

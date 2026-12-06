@@ -1,8 +1,8 @@
 """Configuration technique de Y-Motors (variables d'environnement).
 
-Les règles commerciales et opérationnelles (seuils de validation IA, délais de réservation, tarifs IA, retrait
-GPU minimal…) ne sont PAS ici : elles vivent dans une configuration versionnée en base (services/settings.py),
-et les packages / types d'activité / catégories dans des référentiels administrables (services/referentials.py).
+Les règles commerciales et opérationnelles (seuils de validation IA, quotas et frais des forfaits,
+délais de réservation, retrait GPU minimal…) ne sont PAS ici : elles vivent dans une configuration versionnée en base (services/settings.py),
+et les forfaits / catégories / marques dans des référentiels administrables (services/referentials.py).
 """
 import os
 
@@ -56,18 +56,28 @@ class Config:
 
         # Jeton de service (contributions GPU poussées par Workshop Cloud / GPUServeur, métriques internes).
         self.SERVICE_TOKEN = os.getenv("YMOTORS_SERVICE_TOKEN", "")
-        # Validation IA spécialisée (Workshop Cloud / GPUServeur). Sans URL : moteur local de règles.
-        self.WORKSHOP_URL = (os.getenv("WORKSHOP_URL") or "").rstrip("/")
-        self.WORKSHOP_TOKEN = os.getenv("WORKSHOP_TOKEN", "")
-        self.WORKSHOP_TIMEOUT = float(os.getenv("WORKSHOP_TIMEOUT_SECONDS", "20") or 20)
-        # Y-Transit (API partenaires v1). Sans URL ni clé : la livraison n'est pas proposée.
-        self.YTRANSIT_URL = (os.getenv("YTRANSIT_URL") or "").rstrip("/")
-        self.YTRANSIT_API_KEY = os.getenv("YTRANSIT_API_KEY", "")
-        self.YTRANSIT_WEBHOOK_SECRET = os.getenv("YTRANSIT_WEBHOOK_SECRET", "")
-        self.YTRANSIT_TIMEOUT = float(os.getenv("YTRANSIT_TIMEOUT_SECONDS", "10") or 10)
+        # Y-GPU (§31) : validation intelligente et assistant conversationnel. Aucune adresse codée en dur.
+        self.YGPU_ENABLED = _bool("YGPU_ENABLED", False)
+        self.YGPU_BASE_URL = (os.getenv("YGPU_BASE_URL") or "").rstrip("/")
+        self.YGPU_API_KEY = os.getenv("YGPU_API_KEY", "")
+        self.YGPU_VALIDATION_PATH = os.getenv("YGPU_VALIDATION_PATH", "/validation/requests")
+        self.YGPU_CONVERSATION_PATH = os.getenv("YGPU_CONVERSATION_PATH", "/conversations")
+        self.YGPU_VALIDATION_TIMEOUT = float(os.getenv("YGPU_VALIDATION_TIMEOUT", "30") or 30)
+        self.YGPU_CONVERSATION_TIMEOUT = float(os.getenv("YGPU_CONVERSATION_TIMEOUT", "60") or 60)
+        # Secret partagé pour les rappels asynchrones de Y-GPU (HMAC du corps).
+        self.YGPU_CALLBACK_SECRET = os.getenv("YGPU_CALLBACK_SECRET", "")
+        # Sessions (§6.6).
+        self.SESSION_MAX_DAYS = int(os.getenv("SESSION_MAX_DAYS", "30") or 30)
+        self.SESSION_IDLE_DAYS = int(os.getenv("SESSION_IDLE_DAYS", "7") or 7)
+        # Cartographie (§17.3) : lien externe paramétrable ({lat}, {lng}, {q}) ; aucune clé côté navigateur.
+        self.MAP_LINK_TEMPLATE = os.getenv("MAP_LINK_TEMPLATE",
+                                           "https://www.openstreetmap.org/?mlat={lat}&mlon={lng}#map=16/{lat}/{lng}")
+        self.MAP_SEARCH_TEMPLATE = os.getenv("MAP_SEARCH_TEMPLATE",
+                                             "https://www.openstreetmap.org/search?query={q}")
         # Bus d'événements (Redpanda / Kafka) : relais facultatif de l'outbox.
         self.KAFKA_BROKERS = os.getenv("KAFKA_BROKERS", "")
         self.KAFKA_TOPIC = os.getenv("KAFKA_TOPIC", "ymotors.events")
+        self.YGPU_ALLOW_HTTP = _bool("YGPU_ALLOW_HTTP", False)
         self.ACTIVATION_TTL_HOURS = int(os.getenv("ACTIVATION_TTL_HOURS", "72"))
         self.TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "0") or 0)
 
@@ -110,11 +120,12 @@ def check_production(config):
         problems.append("ACCOUNTING_URL est obligatoire (service comptable indépendant)")
     elif len(config.get("ACCOUNTING_API_TOKEN") or "") < 32:
         problems.append("ACCOUNTING_API_TOKEN doit contenir au moins 32 caractères")
-    for name in ("WAVE_WEBHOOK_SECRET", "ORANGE_MONEY_WEBHOOK_SECRET", "SERVICE_TOKEN", "YTRANSIT_WEBHOOK_SECRET"):
+    for name in ("WAVE_WEBHOOK_SECRET", "ORANGE_MONEY_WEBHOOK_SECRET", "SERVICE_TOKEN", "YGPU_CALLBACK_SECRET"):
         if config.get(name) and len(config[name]) < 32:
             problems.append(f"{name} doit contenir au moins 32 caractères")
-    if config.get("YTRANSIT_URL") and not config.get("YTRANSIT_WEBHOOK_SECRET"):
-        problems.append("YTRANSIT_WEBHOOK_SECRET est obligatoire lorsque Y-Transit est raccordé")
+    if config.get("YGPU_ENABLED") and not config.get("YGPU_BASE_URL", "").startswith("https://") and \
+            not config.get("YGPU_ALLOW_HTTP"):
+        problems.append("YGPU_BASE_URL doit être en HTTPS (ou YGPU_ALLOW_HTTP pour un réseau interne)")
     if config.get("DATABASE_URL", "").startswith("sqlite"):
         problems.append("PostgreSQL est obligatoire en production")
     if problems:

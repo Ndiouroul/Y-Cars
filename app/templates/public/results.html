@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import vehicle_card, part_card, person_card, empty %}
+{% block title %}{{ DOMAINS[domain] }}{% endblock %}
+{% block content %}
+<div class="container" style="padding:1.5rem 0 3rem">
+  <div class="tabs">{% for k, v in DOMAINS.items() %}<a class="{{ 'active' if k == domain }}" href="{{ url_for('public.results', domain=k, q=args.get('q', '')) }}">{{ v }}</a>{% endfor %}</div>
+  <div class="results-layout">
+    <form class="card card-body form filters" method="get" action="{{ url_for('public.results', domain=domain) }}">
+      <div class="field"><label>Recherche</label><input name="q" value="{{ args.get('q', '') }}" placeholder="{{ 'Référence, nom, véhicule…' if domain == 'parts' else 'Ex. diesel moins de 8 millions' }}"></div>
+      {% if domain in ('buy', 'rent') %}
+        <div class="field"><label>Type</label><select name="category"><option value="">Tous</option>{% for c in categories %}<option value="{{ c.code }}" {{ 'selected' if args.get('category') == c.code }}>{{ c.name }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Marque</label><select name="brand"><option value="">Toutes</option>{% for b in brands %}<option value="{{ b.name }}" {{ 'selected' if args.get('brand') == b.name }}>{{ b.name }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Modèle</label><input name="model" value="{{ args.get('model', '') }}"></div>
+        <div class="grid g2"><div class="field"><label>Prix min</label><input name="price_min" inputmode="numeric" value="{{ args.get('price_min', '') }}"></div><div class="field"><label>Prix max</label><input name="price_max" inputmode="numeric" value="{{ args.get('price_max', '') }}"></div></div>
+        <div class="grid g2"><div class="field"><label>Année min</label><input name="year_min" inputmode="numeric" value="{{ args.get('year_min', '') }}"></div><div class="field"><label>Km max</label><input name="mileage_max" inputmode="numeric" value="{{ args.get('mileage_max', '') }}"></div></div>
+        <div class="grid g2"><div class="field"><label>Carburant</label><select name="fuel"><option value="">—</option>{% for f in fuels %}<option value="{{ f }}" {{ 'selected' if args.get('fuel') == f }}>{{ f | capitalize }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Boîte</label><select name="gearbox"><option value="">—</option>{% for gb in gearboxes %}<option value="{{ gb }}" {{ 'selected' if args.get('gearbox') == gb }}>{{ gb | capitalize }}</option>{% endfor %}</select></div></div>
+      {% elif domain == 'parts' %}
+        <div class="field"><label>Catégorie</label><select name="part_category"><option value="">Toutes</option>{% for c in part_categories %}<option value="{{ c.code }}" {{ 'selected' if args.get('part_category') == c.code }}>{{ c.name }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Référence</label><input name="reference" value="{{ args.get('reference', '') }}"></div>
+        <div class="field"><label>Véhicule : marque</label><select name="compat_brand"><option value="">—</option>{% for b in brands %}<option value="{{ b.name }}" {{ 'selected' if args.get('compat_brand') == b.name }}>{{ b.name }}</option>{% endfor %}</select></div>
+        <div class="grid g2"><div class="field"><label>Modèle</label><input name="compat_model" value="{{ args.get('compat_model', '') }}"></div><div class="field"><label>Année</label><input name="compat_year" inputmode="numeric" value="{{ args.get('compat_year', '') }}"></div></div>
+        <div class="field"><label>État</label><select name="condition"><option value="">—</option><option value="new" {{ 'selected' if args.get('condition') == 'new' }}>Neuve</option><option value="used" {{ 'selected' if args.get('condition') == 'used' }}>Occasion</option></select></div>
+        <div class="field"><label>Prix max</label><input name="price_max" inputmode="numeric" value="{{ args.get('price_max', '') }}"></div>
+      {% else %}
+        {% if domain == 'drivers' %}<div class="field"><label>Permis</label><select name="license"><option value="">—</option>{% for l in licenses %}<option value="{{ l.code }}" {{ 'selected' if args.get('license') == l.code }}>{{ l.name }}</option>{% endfor %}</select></div>
+        {% else %}<div class="field"><label>Spécialisation</label><select name="specialization"><option value="">—</option>{% for sp in specializations %}<option value="{{ sp.code }}" {{ 'selected' if args.get('specialization') == sp.code }}>{{ sp.name }}</option>{% endfor %}</select></div>{% endif %}
+        <div class="field"><label>Type de véhicule</label><select name="vehicle_type"><option value="">—</option>{% for c in categories %}<option value="{{ c.code }}" {{ 'selected' if args.get('vehicle_type') == c.code }}>{{ c.name }}</option>{% endfor %}</select></div>
+        <div class="grid g2"><div class="field"><label>Expérience min (ans)</label><input name="min_experience" inputmode="numeric" value="{{ args.get('min_experience', '') }}"></div><div class="field"><label>Note min</label><input name="min_rating" inputmode="numeric" value="{{ args.get('min_rating', '') }}"></div></div>
+      {% endif %}
+      <div class="field"><label>Ville</label><input name="city" value="{{ args.get('city', '') }}"></div>
+      <div class="grid g2"><input type="hidden" name="lat" value="{{ args.get('lat', '') }}" data-geo="lat"><input type="hidden" name="lng" value="{{ args.get('lng', '') }}" data-geo="lng"></div>
+      <div class="field"><label>Rayon (km, avec votre position)</label><input name="radius_km" inputmode="numeric" value="{{ args.get('radius_km', '') }}"></div>
+      <button type="button" class="btn btn-sm btn-outline" data-geolocate><i class="fa-solid fa-location-crosshairs"></i> {{ 'Position utilisée' if args.get('lat') else 'Utiliser ma position' }}</button>
+      <label class="opt"><input type="checkbox" name="available" value="1" {{ 'checked' if args.get('available') == '1' }}> Disponibles uniquement</label>
+      <label class="opt"><input type="checkbox" name="verified" value="1" {{ 'checked' if args.get('verified') == '1' }}> Vérifiés uniquement</label>
+      <div class="field"><label>Tri</label><select name="sort">{% for k, v in sorts.items() %}<option value="{{ k }}" {{ 'selected' if res.sort == k }}>{{ v }}</option>{% endfor %}</select></div>
+      <button class="btn btn-block">Rechercher</button>
+    </form>
+    <div>
+      <div class="row between" style="margin-bottom:.8rem"><strong>{{ res.total }} résultat(s)</strong>
+        {% if domain in ('buy', 'rent') and compare_ids %}<a class="btn btn-sm btn-outline" href="{{ url_for('public.compare') }}"><i class="fa-solid fa-code-compare"></i> Comparer ({{ compare_ids | length }})</a>{% endif %}</div>
+      {% set understood = res.criteria %}
+      {% if args.get('q') %}<p class="small muted">Compris : {% for k, v in understood.items() if v and k not in ('terms', 'lat', 'lng', 'available_only', 'verified_only') %}<span class="badge gray">{{ k }} : {{ v }}</span> {% endfor %}{% if understood.terms %}<span class="badge gray">mots : {{ understood.terms | join(' ') }}</span>{% endif %}</p>{% endif %}
+      {% if res['items'] %}
+      <div class="ad-grid">
+        {% for it in res['items'] %}
+          {% if it.kind == 'vehicle' %}{{ vehicle_card(it.obj, it.shop, it.plan, it.distance, domain) }}
+          {% elif it.kind == 'part' %}{{ part_card(it.obj, it.link, it.plan, it.distance) }}
+          {% else %}{{ person_card(it.user, it.obj, it.distance) }}{% endif %}
+        {% endfor %}
+      </div>
+      {% if res.pages > 1 %}<div class="row" style="justify-content:center;margin-top:1.2rem">
+        {% for pnum in range(1, res.pages + 1) %}{% set a = dict(args) %}{% set _ = a.update({'page': pnum}) %}<a class="btn btn-sm {{ '' if pnum == res.page else 'btn-outline' }}" href="{{ url_for('public.results', domain=domain, **a) }}">{{ pnum }}</a>{% endfor %}</div>{% endif %}
+      {% else %}
+        {{ empty('fa-magnifying-glass', 'Aucun résultat avec ces critères. Élargissez la recherche ou publiez une demande : les professionnels de votre zone vous répondront.', url_for('public.new_request'), 'Publier une demande') }}
+      {% endif %}
+      <p class="small muted" style="margin-top:1rem">Ordre d'affichage : les résultats non pertinents sont écartés, puis les annonces sont classées par forfait du professionnel (Elite, Diamond, Premium, Supérieur, Extra, Classic) et, à forfait égal, par pertinence, disponibilité, proximité et qualité.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

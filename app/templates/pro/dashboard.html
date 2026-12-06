@@ -1,0 +1,40 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, badge, stat, validation_box %}
+{% block title %}Espace professionnel{% endblock %}
+{% block main %}
+{% call page_head('Bonjour ' ~ current_user.first_name, ACCOUNT_ROLES[current_user.role] ~ ' · profil complété à ' ~ completion ~ ' %') %}
+  {% if profile.public %}<a class="btn btn-sm btn-outline" href="{{ url_for('public.pro_profile', username=current_user.pseudo) }}">Profil public</a>{% endif %}
+{% endcall %}
+{% if missing %}<div class="notice">Profil à compléter : {{ missing | join(', ') }}. <a href="{{ url_for('auth.profile') }}">Compléter</a></div>{% endif %}
+{{ validation_box(validation) if validation and validation.status != 'decided' or (validation and validation.decision == 'rejected') }}
+{% if usage and usage.overdue %}<div class="notice danger">Des frais de publication sont en retard : aucune nouvelle publication n'est possible jusqu'au règlement. <a href="{{ url_for('pro.plan') }}">Régler</a></div>{% endif %}
+<div class="grid g4">
+  {{ stat('Vues (30 j)', stats.views, 'fa-eye') }}
+  {{ stat('Contacts', stats.totals.contact, 'fa-comments', ('taux ' ~ stats.contact_rate ~ ' %') if stats.contact_rate is not none else '') }}
+  {{ stat('Messages non lus', unread, 'fa-envelope') }}
+  {{ stat('Note', ('%.1f' % rating.avg) if rating.count else '—', 'fa-star', rating.count ~ ' évaluation(s)') }}
+</div>
+{% if usage %}
+<div class="card card-body" style="margin-top:1rem">
+  <div class="row between"><h3>Forfait {{ usage.plan.name }}</h3><a class="btn btn-sm btn-outline" href="{{ url_for('pro.plan') }}">Gérer</a></div>
+  <div class="grid g4">
+    {{ stat('Boutiques', usage.shops_used ~ (' / ' ~ usage.shop_limit if usage.shop_limit is not none else ''), 'fa-store') }}
+    {{ stat('Publications', usage.quota_used ~ (' / ' ~ usage.quota_max if usage.quota_max is not none else ''), 'fa-bullhorn') }}
+    {{ stat('En validation', usage.pending, 'fa-hourglass-half') }}
+    {{ stat('Frais dus', usage.due | fcfa, 'fa-file-invoice') }}
+  </div>
+  {% if usage.per_shop %}<div class="table-wrap"><table class="table"><tbody>{% for r in usage.per_shop %}<tr><td>{{ r.shop.name }}</td><td class="right">{{ r.used }} / {{ r.limit if r.limit is not none else '∞' }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+</div>{% endif %}
+<div class="grid g2" style="margin-top:1rem;align-items:start">
+  {% if vehicles is defined %}<div class="card"><div class="card-head"><h3>Mes véhicules</h3><a href="{{ url_for('pro.vehicle_new') }}" class="btn btn-sm">Ajouter</a></div>
+    <div class="table-wrap"><table class="table"><tbody>{% for v in vehicles[:8] %}<tr><td><a href="{{ url_for('pro.vehicle_edit', vehicle_id=v.id) }}">{{ v.name }}</a></td><td class="right">{{ badge(v.status) }}</td></tr>{% else %}<tr><td class="muted">Aucun véhicule.</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+  {% if parts is defined %}<div class="card"><div class="card-head"><h3>Mes pièces</h3><a href="{{ url_for('pro.part_edit') }}" class="btn btn-sm">Ajouter</a></div>
+    <div class="table-wrap"><table class="table"><tbody>{% for p in parts[:8] %}<tr><td><a href="{{ url_for('pro.part_edit', part_id=p.id) }}">{{ p.name }}</a></td><td class="right">{{ badge(p.status) }}</td></tr>{% else %}<tr><td class="muted">Aucune pièce.</td></tr>{% endfor %}</tbody></table></div>
+    {% if low_stock %}<div class="card-body"><strong class="small">Stock bas</strong>{% for p, l in low_stock %}<div class="small">{{ p.name }} — {{ l.shop.name }} : <span class="badge red">{{ l.stock_quantity }}</span></div>{% endfor %}</div>{% endif %}</div>{% endif %}
+  <div class="card"><div class="card-head"><h3>Demandes de votre zone</h3><a href="{{ url_for('pro.request_list') }}">Tout voir</a></div>
+    <div class="table-wrap"><table class="table"><tbody>{% for r in requests %}<tr><td><a href="{{ url_for('pro.request_detail', request_id=r.id) }}">{{ r.title }}</a><div class="small muted">{{ TYPES[r.service_type] }} · {{ r.city }}</div></td><td class="right small">{{ r.created_at | dt('%d/%m') }}</td></tr>{% else %}<tr><td class="muted">Aucune demande ouverte.</td></tr>{% endfor %}</tbody></table></div></div>
+  {% if bookings %}<div class="card"><div class="card-head"><h3>Réservations</h3><a href="{{ url_for('public.my_bookings') }}">Tout voir</a></div>
+    <div class="table-wrap"><table class="table"><tbody>{% for b in bookings %}<tr><td><a class="mono" href="{{ url_for('public.booking', booking_id=b.id) }}">{{ b.number }}</a><div class="small muted">{{ b.start_at | dt }}</div></td><td class="right">{{ badge(b.status) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+  {% if current_user.role in ('driver', 'mechanic') %}<div class="card card-body"><h3>Disponibilité</h3><p>{{ badge(profile.availability_status) }}</p><a class="btn btn-sm btn-outline" href="{{ url_for('pro.availability') }}">Modifier</a></div>{% endif %}
+</div>
+{% endblock %}

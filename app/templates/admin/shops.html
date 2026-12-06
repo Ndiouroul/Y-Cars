@@ -1,0 +1,13 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Boutiques{% endblock %}
+{% block main %}
+{% call page_head('Boutiques', 'Suspension, réactivation et badge « Boutique vérifiée »') %}{% endcall %}
+<form class="row" method="get" style="margin-bottom:1rem"><input name="q" value="{{ q }}" placeholder="Nom ou ville" class="grow"><button class="btn btn-sm">Rechercher</button></form>
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Boutique</th><th>Propriétaire</th><th>Ville</th><th>Statut</th><th>Validation</th><th>Action</th></tr></thead><tbody>
+{% for s in rows %}<tr><td>{% if s.status == 'active' %}<a href="{{ url_for('public.shop', slug=s.slug) }}">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}{% if s.verified_at %} <span class="badge green">vérifiée</span>{% endif %}<div class="small muted">{{ s.kind }}</div></td>
+  <td>{{ s.owner.display_name }}</td><td>{{ s.city }}</td><td>{{ badge(s.status) }}{% if s.status_reason %}<div class="small muted">{{ s.status_reason }}</div>{% endif %}</td><td>{{ badge(s.validation_status) }}</td>
+  <td>{% if has_any('admin', 'moderator') and s.status != 'closed' %}<form class="row" method="post">{{ csrf() }}<input type="hidden" name="shop_id" value="{{ s.id }}"><input type="hidden" name="q" value="{{ q }}">
+    <select name="status">{% if s.status == 'suspended' %}<option value="active">Réactiver</option>{% else %}<option value="suspended">Suspendre</option>{% endif %}{% if not s.verified_at and s.status == 'active' %}<option value="verified">Marquer vérifiée</option>{% endif %}</select>
+    <input name="reason" maxlength="255" placeholder="Motif"><button class="btn btn-sm btn-outline">OK</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

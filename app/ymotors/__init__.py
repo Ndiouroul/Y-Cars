@@ -65,7 +65,7 @@ def create_app(**overrides):
         if uid:
             user = Session.get(User, uid)
             from .services import identity
-            if user and user.state in ("active", "active_incomplete") and user.password_hash \
+            if user and user.state in ("active", "profile_incomplete") and user.password_hash \
                     and session.get("pwd") == user.password_hash[-16:] \
                     and identity.session_valid(session.get("sid"), user.id):
                 g.user = user
@@ -83,7 +83,7 @@ def create_app(**overrides):
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=()")
         response.headers.setdefault("Content-Security-Policy", CSP)
-        if g.get("user") or request.path.startswith(("/pro", "/admin", "/api/", "/commande", "/compte")):
+        if g.get("user") or request.path.startswith(("/pro", "/admin", "/api/", "/compte", "/messages", "/reservations", "/demandes", "/devis", "/assistant", "/favoris")):
             response.headers.setdefault("Cache-Control", "no-store")
         if request.is_secure:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")

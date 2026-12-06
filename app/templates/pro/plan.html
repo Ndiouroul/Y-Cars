@@ -1,0 +1,35 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge, stat %}
+{% block title %}Forfait et paiements{% endblock %}
+{% block main %}
+{% call page_head('Forfait ' ~ usage.plan.name, 'Depuis le ' ~ (usage.subscription.start_date | dt('%d/%m/%Y'))) %}{% endcall %}
+{% if usage.overdue %}<div class="notice danger">Frais en retard : les nouvelles publications sont bloquées jusqu'au règlement.</div>{% endif %}
+<div class="grid g4">
+  {{ stat('Boutiques', usage.shops_used ~ ' / ' ~ (usage.shop_limit if usage.shop_limit is not none else '∞'), 'fa-store') }}
+  {{ stat('Publications', usage.quota_used ~ ' / ' ~ (usage.quota_max if usage.quota_max is not none else '∞'), 'fa-bullhorn') }}
+  {{ stat('Frais dus', usage.due | fcfa, 'fa-file-invoice') }}
+  {{ stat('Solde GPU', gpu_balance | fcfa, 'fa-microchip', 'utilisable pour régler les frais') }}
+</div>
+<h3 style="margin-top:1.5rem">Changer de forfait</h3>
+<div class="plan-grid">{% for p in plans %}
+  <div class="card card-body plan-card {{ 'current' if p.id == usage.plan.id }}"><h3>{{ p.name }}</h3>
+    <div class="ad-price">{{ p.price_per_item | fcfa }} <small class="muted">/ article / 30 j</small></div>
+    <div class="small">{{ 'Boutiques illimitées' if p.shop_limit is none else p.shop_limit ~ ' boutique(s)' }} · {% if current_user.role == 'dealer' %}{{ '∞' if p.vehicle_limit_per_shop is none else p.vehicle_limit_per_shop }} véhicule(s)/boutique{% else %}{{ '∞' if p.product_limit is none else p.product_limit }} produit(s){% endif %}</div>
+    {% if p.id == usage.plan.id %}<span class="badge green" style="margin-top:.6rem">Forfait actuel</span>
+    {% else %}<form method="post" data-confirm="Passer au forfait {{ p.name }} ?" style="margin-top:.6rem">{{ csrf() }}<input type="hidden" name="action" value="change"><input type="hidden" name="code" value="{{ p.code }}"><button class="btn btn-sm btn-outline">Choisir</button></form>{% endif %}</div>{% endfor %}</div>
+<p class="small muted">Un passage à un forfait inférieur n'est possible que si vos boutiques et publications actuelles tiennent dans ses limites.</p>
+{% set due = charges | selectattr('status', 'equalto', 'due') | list %}
+<div class="card" style="margin-top:1.5rem"><div class="card-head"><h3>Frais de publication</h3></div>
+  <form method="post">{{ csrf() }}<input type="hidden" name="action" value="pay">
+  <div class="table-wrap"><table class="table"><thead><tr><th></th><th>N°</th><th>Article</th><th>Échéance</th><th class="right">Montant</th><th>Statut</th></tr></thead><tbody>
+  {% for c in charges[:100] %}<tr><td>{% if c.status == 'due' %}<input type="checkbox" name="charge_ids" value="{{ c.id }}" checked>{% endif %}</td><td class="mono">{{ c.number }}</td><td>{{ c.label }}</td>
+    <td class="small">{{ c.due_at | dt('%d/%m/%Y') }}</td><td class="right">{{ c.amount | fcfa }}</td><td>{{ badge(c.status) }}</td></tr>{% else %}<tr><td colspan="6" class="muted">Aucun frais.</td></tr>{% endfor %}</tbody></table></div>
+  {% if due %}<div class="card-body row" style="flex-wrap:wrap"><select name="method">{% for k, v in METHODS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><input name="note" maxlength="255" placeholder="Référence / note"><button class="btn">Régler la sélection</button></div>{% endif %}
+  </form></div>
+<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Paiements</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Référence</th><th>Moyen</th><th class="right">Montant</th><th>Statut</th><th>Reçu</th><th></th></tr></thead><tbody>
+  {% for pay in payments_list %}<tr><td class="mono">{{ pay.reference }}</td><td>{{ METHODS.get(pay.method, pay.method) }}</td><td class="right">{{ pay.amount | fcfa }}</td><td>{{ badge(pay.status) }}</td><td class="mono small">{{ pay.receipt_number or '' }}</td>
+    <td class="right">{% if pay.status == 'pending' %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="cancel_payment"><input type="hidden" name="payment_id" value="{{ pay.id }}"><button class="btn btn-sm btn-ghost">Annuler</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">Aucun paiement.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Historique des forfaits</h3></div><div class="table-wrap"><table class="table"><tbody>
+  {% for h in history %}<tr><td>{{ h.plan.name }}</td><td class="small">{{ h.start_date | dt('%d/%m/%Y') }} → {{ h.end_date | dt('%d/%m/%Y') if h.end_date else '…' }}</td><td>{{ badge(h.status) }}</td><td class="small muted">{{ h.change_reason }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

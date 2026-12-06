@@ -1,0 +1,13 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, badge, empty %}
+{% block title %}Véhicules{% endblock %}
+{% block main %}
+{% call page_head('Véhicules', ('Publications : ' ~ usage.quota_used ~ ' / ' ~ (usage.quota_max if usage.quota_max is not none else '∞')) if usage else '') %}<a class="btn btn-sm" href="{{ url_for('pro.vehicle_new') }}"><i class="fa-solid fa-plus"></i> Nouveau véhicule</a>{% endcall %}
+<div class="chips" style="margin-bottom:1rem"><a class="chip {{ 'active' if not status }}" href="{{ url_for('pro.vehicle_list') }}">Tous</a>{% for k, v in STATUS.items() %}<a class="chip {{ 'active' if status == k }}" href="{{ url_for('pro.vehicle_list', statut=k) }}">{{ v }}</a>{% endfor %}</div>
+{% if rows %}<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th></th><th>Véhicule</th><th>Mode</th><th>Prix</th><th>Statut</th><th>Vues</th><th></th></tr></thead><tbody>
+{% for v in rows %}<tr><td style="width:64px">{% if v.images %}<img class="mini" src="{{ v.images | thumb }}" alt="">{% endif %}</td>
+  <td><strong>{{ v.name }}</strong><div class="small muted">{{ v.manufacture_year or '' }}{% if v.mileage %} · {{ v.mileage | km }}{% endif %} · {% for l in v.shop_links %}{{ l.shop.name }}{{ ', ' if not loop.last }}{% endfor %}</div></td>
+  <td>{{ MODES[v.commercial_mode] }}</td><td>{{ (v.sale_price or v.rental_price) | fcfa }}</td><td>{{ badge(v.status) }}{% if v.validation_status in ('pending', 'review') %} {{ badge('pending_validation') }}{% endif %}</td><td>{{ v.views }}</td>
+  <td class="right"><a class="btn btn-sm btn-outline" href="{{ url_for('pro.vehicle_edit', vehicle_id=v.id) }}">Gérer</a></td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}{{ empty('fa-car-side', 'Aucun véhicule. L\'annonce se remplit en quatre formulaires, puis passe par la validation avant publication.', url_for('pro.vehicle_new'), 'Ajouter un véhicule') }}{% endif %}
+{% endblock %}

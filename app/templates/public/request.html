@@ -1,0 +1,34 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Demande {{ r.number }}{% endblock %}
+{% block main %}
+{% call page_head(r.title, TYPES[r.service_type] ~ ' · ' ~ r.number, url_for('public.my_requests')) %}{{ badge(r.status) }}{% endcall %}
+<div class="grid g2" style="align-items:start">
+  <div class="card card-body">
+    <p>{{ r.description | nl2br }}</p>
+    <dl class="kv">{% for k, v in r.criteria.items() %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}
+      <dt>Zone</dt><dd>{{ r.city }} {{ r.region }}</dd>
+      {% if r.start_at %}<dt>Période</dt><dd>{{ r.start_at | dt }}{% if r.end_at %} → {{ r.end_at | dt }}{% endif %}</dd>{% endif %}
+      {% if r.budget_min or r.budget_max %}<dt>Budget</dt><dd>{{ r.budget_min | fcfa if r.budget_min }} – {{ r.budget_max | fcfa if r.budget_max }}</dd>{% endif %}
+      {% if r.expires_at %}<dt>Expire le</dt><dd>{{ r.expires_at | dt }}</dd>{% endif %}</dl>
+    {% if r.status in ('published', 'responses_received', 'negotiation', 'accepted') %}<div class="row" style="margin-top:1rem">
+      {% if r.status == 'accepted' %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="completed"><button class="btn btn-sm">Marquer terminée</button></form>{% endif %}
+      <form method="post" data-confirm="Annuler cette demande ?">{{ csrf() }}<input type="hidden" name="action" value="cancelled"><button class="btn btn-sm btn-outline">Annuler la demande</button></form></div>{% endif %}
+  </div>
+  <div class="stack">
+    <div class="card"><div class="card-head"><h3>Réponses ({{ responses | length }})</h3></div><div class="card-body">
+      {% for x in responses %}{% set pv = providers[x.provider_id] %}
+      <div style="border-bottom:1px solid var(--line-2);padding:.6rem 0">
+        <div class="row between"><a href="{{ url_for('public.pro_profile', username=pv.pseudo) }}"><strong>{{ pv.display_name }}</strong></a>{{ badge(x.status) if x.status != 'sent' }}</div>
+        <div class="small"><span class="badge gray">{{ KINDS.get(x.kind, x.kind) }}</span>{% if x.proposed_price %} · {{ x.proposed_price | fcfa }}{% endif %}</div>
+        {% if x.response_text %}<div class="small">{{ x.response_text | nl2br }}</div>{% endif %}
+        <div class="row" style="margin-top:.4rem">
+          <form method="post" action="{{ url_for('public.contact', context_type='request', context_id=r.id) }}" class="row grow">{{ csrf() }}<input type="hidden" name="recipient_id" value="{{ x.provider_id }}"><input name="content" required maxlength="4000" placeholder="Répondre…" class="grow"><button class="btn btn-sm btn-outline">Écrire</button></form>
+          {% if x.kind in ('interested', 'quoted') and r.status in ('published', 'responses_received', 'negotiation') %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="accept"><input type="hidden" name="response_id" value="{{ x.id }}"><button class="btn btn-sm">Accepter</button></form>{% endif %}
+        </div></div>
+      {% else %}<p class="muted small">Pas encore de réponse : les professionnels de votre zone ont été prévenus.</p>{% endfor %}</div></div>
+    {% if quotes %}<div class="card"><div class="card-head"><h3>Devis</h3></div><div class="card-body">{% for q in quotes %}<div><a href="{{ url_for('public.quote', quote_id=q.id) }}" class="mono">{{ q.number }}</a> · {{ q.amount | fcfa }} {{ badge(q.status) }}</div>{% endfor %}</div></div>{% endif %}
+    {% if can_review and r.accepted_provider_id %}<a class="btn btn-sm" href="{{ url_for('public.review', context_type='request', context_id=r.id) }}"><i class="fa-solid fa-star"></i> Évaluer le professionnel</a>{% endif %}
+  </div>
+</div>
+{% endblock %}

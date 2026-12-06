@@ -1,0 +1,34 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Devis {{ q.number }}{% endblock %}
+{% block main %}
+{% call page_head('Devis ' ~ q.number, q.subject, url_for('public.quotes')) %}{{ badge(q.status) }}{% endcall %}
+<div class="grid g2" style="align-items:start">
+  <div class="card card-body">
+    <dl class="kv"><dt>De</dt><dd>{{ provider.display_name }}</dd><dt>Pour</dt><dd>{{ customer.display_name }}</dd>
+      <dt>Montant</dt><dd><strong>{{ q.amount | fcfa }}</strong></dd><dt>Valide jusqu'au</dt><dd>{{ q.valid_until | dt }}</dd><dt>Révision</dt><dd>{{ q.revision }}</dd></dl>
+    {% if q.description %}<h3>Détail</h3><p>{{ q.description | nl2br }}</p>{% endif %}
+    {% if q.conditions %}<h3>Conditions</h3><p class="small">{{ q.conditions | nl2br }}</p>{% endif %}
+  </div>
+  <div class="stack">
+    {% if is_customer and q.status == 'sent' %}<div class="card card-body"><h3>Votre réponse</h3>
+      <form class="form" method="post">{{ csrf() }}<textarea name="note" rows="2" maxlength="255" placeholder="Note (obligatoire pour une contre-proposition)"></textarea>
+        <div class="row"><button class="btn btn-sm" name="action" value="accept">Accepter</button><button class="btn btn-sm btn-outline" name="action" value="counter">Demander une révision</button><button class="btn btn-sm btn-danger" name="action" value="reject">Refuser</button></div></form></div>{% endif %}
+    {% if not is_customer %}
+      {% if q.status == 'draft' %}<div class="card card-body"><form method="post">{{ csrf() }}<input type="hidden" name="action" value="send"><button class="btn btn-sm">Envoyer le devis</button></form></div>{% endif %}
+      {% if q.status in ('sent', 'rejected') %}<div class="card card-body"><h3>Nouvelle proposition</h3>
+        <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="revise">
+          <div class="field"><label>Montant (FCFA)</label><input name="amount" inputmode="numeric" required value="{{ q.amount | int }}"></div>
+          <div class="field"><label>Validité (jours)</label><input name="valid_days" type="number" min="1" max="90" value="7"></div>
+          <div class="field"><label>Détail</label><textarea name="description" rows="3" maxlength="4000">{{ q.description }}</textarea></div>
+          <div class="field"><label>Conditions</label><textarea name="conditions" rows="2" maxlength="3000">{{ q.conditions }}</textarea></div>
+          <button class="btn btn-sm">Envoyer la révision</button></form></div>{% endif %}
+      {% if q.status in ('draft', 'sent') %}<form method="post" data-confirm="Annuler ce devis ?">{{ csrf() }}<input type="hidden" name="action" value="cancel"><input type="hidden" name="note" value="Annulé par le professionnel"><button class="btn btn-sm btn-outline">Annuler le devis</button></form>{% endif %}
+    {% endif %}
+    {% if is_customer and q.status == 'accepted' %}<a class="btn btn-sm" href="{{ url_for('public.review', context_type='quotation', context_id=q.id) }}"><i class="fa-solid fa-star"></i> Évaluer la prestation</a>{% endif %}
+    <div class="card"><div class="card-head"><h3>Historique</h3></div><ul class="timeline" style="padding:0 1rem">
+      {% for e in events %}<li><div><strong>{{ QSTATUS.get(e.to_status, e.to_status) }}</strong> <span class="small muted">{{ e.created_at | dt }}</span>{% if e.note %}<div class="small">{{ e.note }}</div>{% endif %}</div></li>{% endfor %}
+      {% for c in chain[1:] %}<li><div class="small">Version précédente : <a href="{{ url_for('public.quote', quote_id=c.id) }}">{{ c.number }}</a> · {{ c.amount | fcfa }} · {{ QSTATUS[c.status] }}</div></li>{% endfor %}</ul></div>
+  </div>
+</div>
+{% endblock %}

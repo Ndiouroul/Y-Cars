@@ -1,49 +1,47 @@
-"""Contrôle d'accès.
+"""Contrôle d'accès RBAC (§32.2), vérifié côté serveur à chaque action.
 
-Deux niveaux indépendants :
-- rôles de la plateforme Y-Motors (globaux) : admin, moderator (qualification et revue des fiches),
-  accountant, support ;
-- dans un établissement : le propriétaire du compte a toutes les permissions ; un employé n'a que les
-  permissions des postes qui lui sont affectés (README 1 §8 : une personne cumulant caisse et cuisine ne
-  reçoit que ces actions). Les permissions sont vérifiées côté serveur à chaque action.
+Deux familles indépendantes :
+- rôle principal du compte (§6.1) : dealer, parts_seller, driver, mechanic, ou customer (client) ;
+  chaque rôle reçoit une liste explicite de permissions ;
+- rôles d'exploitation de la plateforme (globaux, séparés et tracés) : admin, moderator, accountant, support.
+
+Propriété : un professionnel n'agit que sur ses propres boutiques, annonces et profil. Une ressource
+étrangère répond « introuvable » (404) plutôt que « interdit », pour ne pas révéler son existence.
 """
-from sqlalchemy import select
+from ..utils import DomainError, Forbidden, NotFound
 
-from ..db import Session
-from ..models import Establishment, StaffMember
-from ..utils import Forbidden, NotFound
-
-ROLES = {"admin": "Administration", "moderator": "Modération et qualification", "accountant": "Comptabilité",
+PRO_ROLES = {"dealer": "Concessionnaire", "parts_seller": "Vendeur de pièces détachées",
+             "driver": "Chauffeur", "mechanic": "Mécanicien"}
+ACCOUNT_ROLES = {**PRO_ROLES, "customer": "Client"}
+ROLES = {"admin": "Administration", "moderator": "Modération et validation", "accountant": "Comptabilité",
          "support": "Support"}
 ROLE_SCOPES = {r: ("global",) for r in ROLES}
 
 PERMISSIONS = {
-    "establishment.manage": "Configurer l'établissement (infos, horaires, modes, publication)",
-    "staff.manage": "Gérer les postes, employés et permissions",
-    "catalog.manage": "Gérer la carte, les menus du jour et les prix",
-    "availability.update": "Modifier les disponibilités (épuisé, indisponible)",
-    "orders.view": "Consulter les commandes",
-    "orders.check": "Caisse : vérifier, confirmer, refuser, proposer une modification",
-    "payments.collect": "Encaisser et confirmer les paiements",
-    "payments.refund": "Rembourser",
-    "kitchen.prepare": "Cuisine : prendre en charge, préparer, valider la fin",
-    "service.serve": "Service : remettre à table",
-    "pickup.handoff": "Retrait : remettre au client",
-    "transit.supervise": "Livraison : suivre Y-Transit et remettre au livreur",
-    "orders.cancel": "Annuler une commande, déclarer et résoudre un incident",
-    "stock.manage": "Stocks, recettes, inventaires",
-    "purchases.manage": "Achats, fournisseurs et commandes professionnelles",
-    "reports.view": "Statistiques et comptabilité de l'établissement",
-    "devices.manage": "Appareils de gestion locale",
+    "profile.edit": "Gérer son profil", "cv.manage": "Expériences et formations",
+    "shops.manage": "Créer et gérer des boutiques", "vehicles.manage": "Publier des véhicules",
+    "parts.manage": "Publier des pièces détachées", "stock.manage": "Gérer les stocks",
+    "bookings.provide": "Recevoir des réservations", "requests.respond": "Répondre aux demandes",
+    "requests.create": "Publier des demandes", "bookings.request": "Réserver",
+    "reviews.write": "Évaluer après une prestation", "subscription.manage": "Gérer son forfait",
+    "accounting.view": "Comptabilité de son activité", "devices.manage": "Appareils de gestion locale",
+    "messages.use": "Messagerie", "availability.manage": "Gérer ses disponibilités",
 }
-STANDARD_POSTS = {
-    "manager": ("Gérant", list(PERMISSIONS)),
-    "cashier": ("Caissier", ["orders.view", "orders.check", "payments.collect", "availability.update"]),
-    "cook": ("Cuisinier", ["orders.view", "kitchen.prepare", "availability.update"]),
-    "server": ("Serveur", ["orders.view", "service.serve"]),
-    "pickup": ("Responsable de retrait", ["orders.view", "pickup.handoff", "payments.collect"]),
-    "delivery": ("Responsable de livraison", ["orders.view", "transit.supervise"]),
+_COMMON = ["profile.edit", "messages.use", "requests.create", "bookings.request", "reviews.write"]
+ROLE_PERMISSIONS = {
+    "dealer": _COMMON + ["cv.manage", "shops.manage", "vehicles.manage", "bookings.provide", "requests.respond",
+                         "subscription.manage", "accounting.view", "devices.manage", "availability.manage"],
+    "parts_seller": _COMMON + ["shops.manage", "parts.manage", "stock.manage", "requests.respond",
+                               "subscription.manage", "accounting.view", "devices.manage"],
+    "driver": _COMMON + ["cv.manage", "bookings.provide", "requests.respond", "accounting.view", "devices.manage",
+                         "availability.manage"],
+    "mechanic": _COMMON + ["cv.manage", "bookings.provide", "requests.respond", "accounting.view", "devices.manage",
+                           "availability.manage"],
+    "customer": _COMMON,
 }
+# Demandes diffusées à chaque rôle professionnel (§15.2 : respect des catégories).
+REQUEST_AUDIENCE = {"vehicle_rent": "dealer", "vehicle_buy": "dealer", "part": "parts_seller",
+                    "driver": "driver", "mechanic": "mechanic"}
 
 
 def active_roles(user):
@@ -77,65 +75,30 @@ def can_finance(user):
     return has_role(user, "admin", "accountant")
 
 
-# ------------------------------------------------------------------ établissements
-def membership(user, establishment):
-    if not user or not establishment:
-        return None
-    return Session.scalar(select(StaffMember).where(StaffMember.establishment_id == establishment.id,
-                                                    StaffMember.user_id == user.id, StaffMember.status == "active"))
+def operational(user):
+    """Compte utilisable pour agir (le profil incomplet peut seulement compléter son profil)."""
+    return bool(user and user.state == "active")
 
 
-def is_owner(user, establishment):
-    return bool(user and establishment and establishment.account.owner_user_id == user.id)
+def can(user, perm):
+    if not user or user.state not in ("active", "profile_incomplete"):
+        return False
+    if user.state == "profile_incomplete" and perm not in ("profile.edit", "cv.manage"):
+        return False
+    return perm in ROLE_PERMISSIONS.get(user.role, ())
 
 
-def permissions(user, establishment):
-    """Permissions effectives d'une personne dans un établissement."""
-    if not user or not establishment or user.state != "active":
-        return set()
-    if is_owner(user, establishment):
-        return set(PERMISSIONS)
-    member = membership(user, establishment)
-    if not member:
-        return set()
-    perms = set()
-    for post in member.posts:
-        if post.workstation.active:
-            perms.update(p for p in post.workstation.permissions if p in PERMISSIONS)
-    return perms
-
-
-def can(user, establishment, *perms):
-    have = permissions(user, establishment)
-    return any(p in have for p in perms)
-
-
-def require_perm(user, establishment, *perms):
-    if not can(user, establishment, *perms):
-        raise Forbidden("Votre poste ne permet pas cette action.")
-
-
-def establishment_for(user, establishment_id, *perms):
-    """Établissement accessible (404 si la personne n'y a aucun accès : pas d'énumération)."""
-    est = Session.get(Establishment, establishment_id or "")
-    if not est or not permissions(user, est):
-        raise NotFound("Établissement introuvable.")
-    if perms:
-        require_perm(user, est, *perms)
-    return est
-
-
-def my_establishments(user):
+def require_perm(user, perm):
     if not user:
-        return []
-    from ..models import BusinessAccount
-    owned = Session.scalars(select(Establishment).join(BusinessAccount)
-                            .where(BusinessAccount.owner_user_id == user.id)).all()
-    staffed = Session.scalars(select(Establishment).join(StaffMember, StaffMember.establishment_id == Establishment.id)
-                              .where(StaffMember.user_id == user.id, StaffMember.status == "active")).all()
-    seen, out = set(), []
-    for e in list(owned) + list(staffed):
-        if e.id not in seen:
-            seen.add(e.id)
-            out.append(e)
-    return sorted(out, key=lambda e: e.name.lower())
+        raise Forbidden("Connexion requise.")
+    if user.state == "profile_incomplete" and perm not in ("profile.edit", "cv.manage"):
+        raise DomainError("Complétez d'abord votre profil.")
+    if not can(user, perm):
+        raise Forbidden("Votre type de compte ne permet pas cette action.")
+
+
+def owned(user, obj, field="owner_user_id"):
+    """Ressource appartenant à la personne, sinon « introuvable » (pas d'énumération)."""
+    if obj is None or getattr(obj, field, None) != getattr(user, "id", None):
+        raise NotFound("Élément introuvable.")
+    return obj

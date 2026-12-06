@@ -1,19 +1,15 @@
 """Plan comptable et règles d'imputation de Y-Motors.
 
 Deux familles de livres dans le même grand livre, séparées par la dimension ``scope_id`` :
-- livres de chaque établissement : scope_id = identifiant de l'établissement (vue consolidée d'un
-  propriétaire = liste de ses établissements) ;
-- livres de la plateforme Y-Motors : scope_id = "platform" (abonnements, services IA, rémunérations GPU).
+- livres des professionnels : scope_id = boutique (concessionnaire, vendeur de pièces) ou « user:<id> »
+  (chauffeur, mécanicien, activité non affectée) — vue consolidée d'un professionnel = tous ses périmètres ;
+- livres de la plateforme Y-Motors : scope_id = « platform » (frais de publication, rémunérations GPU).
 
-Autres dimensions : party_id = client / compte / fournisseur, item_id = commande / achat, category = nature.
-
-Principes (README 1 §10, README 2 §11) :
-- la commande n'est pas une vente : le produit n'est constaté qu'à la remise effective (servie, retirée,
-  livrée confirmée par Y-Transit) ;
-- un paiement encaissé n'est pas une vente : il solde la créance client (4111), même s'il arrive avant ;
-- les frais de livraison Y-Transit et les frais de service ne sont jamais un produit de l'établissement :
-  ils sont dus à leur bénéficiaire (4672, 4673) ;
-- un remboursement après la vente passe en 709, avant la vente il annule simplement l'encaissement.
+Principes :
+- un frais de publication est un produit de la plateforme dès sa facturation, contre une créance sur le
+  professionnel (4112), soldée par le paiement ;
+- pour le professionnel, ce frais réglé est une charge (6222) ;
+- ventes « à crédit » : créance client (411), encaissée plus tard ; achats « à crédit » : dette fournisseur (401).
 """
 from decimal import Decimal
 
@@ -21,53 +17,43 @@ from ..utils import money
 
 CHART = {
     "101": ("Capital / apports", "equity"),
-    "401": ("Fournisseurs de denrées", "liability"),
-    "411": ("Clients professionnels", "asset"),
-    "4111": ("Clients — commandes", "asset"),
-    "4117": ("Y-Transit — paiements à la livraison à recevoir", "asset"),
+    "401": ("Fournisseurs", "liability"),
+    "411": ("Clients", "asset"),
+    "4112": ("Professionnels — frais de publication à recevoir", "asset"),
     "4252": ("Contributeurs GPU — rémunérations dues", "liability"),
-    "4672": ("Y-Transit — frais de livraison à reverser", "liability"),
-    "4673": ("Y-Motors — frais de service à reverser", "liability"),
-    "4674": ("Établissements — règlements par portefeuille GPU à reverser", "liability"),
-    "4675": ("Y-Motors — règlements par portefeuille GPU à recevoir", "asset"),
     "521": ("Banque", "asset"),
     "5215": ("Wave", "asset"),
     "5216": ("Orange Money", "asset"),
     "571": ("Caisse", "asset"),
-    "601": ("Achats de denrées", "expense"),
+    "601": ("Achats de pièces et de véhicules", "expense"),
     "6052": ("Rémunération des contributions GPU", "expense"),
     "62": ("Charges d'exploitation", "expense"),
-    "6226": ("Commissions des opérateurs de paiement", "expense"),
-    "701": ("Ventes alimentaires aux clients", "revenue"),
-    "702": ("Ventes aux professionnels", "revenue"),
-    "7062": ("Abonnements Y-Motors", "revenue"),
-    "7063": ("Services IA facturés", "revenue"),
-    "709": ("Remboursements accordés", "revenue"),
+    "6222": ("Frais de publication Y-Motors", "expense"),
+    "6226": ("Frais bancaires et mobiles", "expense"),
+    "7011": ("Ventes de véhicules", "revenue"),
+    "7012": ("Ventes de pièces détachées", "revenue"),
+    "706": ("Prestations (location, chauffeur, mécanique)", "revenue"),
+    "7064": ("Frais de publication", "revenue"),
+    "709": ("Annulations et remises accordées", "revenue"),
 }
-REVENUE_ACCOUNTS = ("701", "702", "7062", "7063", "709")
+REVENUE_ACCOUNTS = ("7011", "7012", "706", "7064", "709")
 COST_ACCOUNTS = ("601", "6052", "6226")
-EXPENSE_ACCOUNTS = ("62",)
+EXPENSE_ACCOUNTS = ("62", "6222")
 TREASURY_ACCOUNTS = ("521", "5215", "5216", "571")
-RECEIVABLE_ACCOUNTS = ("4111", "411", "4117", "4675")
-PAYABLE_ACCOUNTS = ("401", "4252", "4672", "4673", "4674")
+RECEIVABLE_ACCOUNTS = ("411", "4112")
+PAYABLE_ACCOUNTS = ("401", "4252")
 NON_NEGATIVE_ACCOUNTS = ("571",)
 
-METHODS = {"bank": "521", "wave": "5215", "orange_money": "5216", "cash": "571", "card": "521",
-           "gpu_wallet": "4675", "cod": "4117"}
+METHODS = {"bank": "521", "wave": "5215", "orange_money": "5216", "cash": "571", "gpu_wallet": "4252"}
+SALE_ACCOUNTS = {"vehicle_sale": "7011", "part_sale": "7012", "vehicle_rental": "706", "driving_service": "706",
+                 "repair_service": "706", "other_sale": "706"}
 
 LABELS = {
-    "order.completed": "Vente constatée", "order.payment.confirmed": "Encaissement commande",
-    "order.payment.refunded": "Remboursement commande", "order.cod.remitted": "Reversement Y-Transit (paiement à la livraison)",
-    "transit.fees.settled": "Règlement des frais de livraison Y-Transit",
-    "service_fees.settled": "Reversement des frais de service",
-    "purchase.received": "Achat de denrées", "purchase.paid": "Règlement fournisseur",
-    "supply.delivered": "Vente à un professionnel", "supply.payment.received": "Règlement client professionnel",
-    "supply.received": "Achat auprès d'un fournisseur Y-Motors", "supply.payment.sent": "Règlement fournisseur Y-Motors",
-    "expense.recorded": "Charge d'exploitation",
-    "subscription.activated": "Abonnement Y-Motors", "subscription.refunded": "Remboursement d'abonnement",
-    "ai.statement.paid": "Relevé de services IA", "gpu.contribution.credited": "Contribution GPU rémunérée",
-    "gpu.wallet.spent": "Paiement par portefeuille GPU", "gpu.withdrawal.completed": "Retrait de rémunération GPU",
-    "gpu.wallet.settled": "Reversement des paiements par portefeuille GPU",
+    "publication.charged": "Frais de publication facturé", "publication.payment.confirmed": "Paiement de frais de publication",
+    "publication.charge.waived": "Frais de publication annulé", "pro.fees.paid": "Frais de publication Y-Motors réglés",
+    "pro.sale.recorded": "Vente / prestation", "pro.purchase.recorded": "Achat", "pro.expense.recorded": "Charge",
+    "pro.collection.recorded": "Encaissement client", "pro.settlement.recorded": "Règlement fournisseur",
+    "gpu.contribution.credited": "Contribution GPU rémunérée", "gpu.withdrawal.completed": "Retrait de rémunération GPU",
     "manual": "Écriture manuelle autorisée", "reversal": "Contre-passation",
 }
 
@@ -88,52 +74,30 @@ def _d(p, key):
 def rules(event_type, p):
     amount = _d(p, "amount")
     method = METHODS.get(p.get("method"))
-    if event_type == "order.completed":
-        goods, delivery, service = _d(p, "goods"), _d(p, "delivery_fee"), _d(p, "service_fee")
-        total = goods + delivery + service
-        if total <= 0:
-            return []
-        lines = [("4111", total, Decimal("0"))]
-        for account, value in (("701", goods), ("4672", delivery), ("4673", service)):
-            if value > 0:
-                lines.append((account, Decimal("0"), value))
-        return lines
-    if event_type == "order.payment.confirmed":
-        return pair(method, "4111", amount)
-    if event_type == "order.payment.refunded":
-        return pair("709" if p.get("after_sale") else "4111", method, amount)
-    if event_type == "order.cod.remitted":
-        return pair(method, "4117", amount)
-    if event_type == "transit.fees.settled":
-        return pair("4672", method, amount)
-    if event_type == "service_fees.settled":
-        return pair("4673", method, amount)
-    if event_type == "purchase.received":
-        return pair("601", method if p.get("paid") else "401", amount)
-    if event_type == "purchase.paid":
-        return pair("401", method, amount)
-    if event_type == "supply.delivered":
-        return pair("411", "702", amount)
-    if event_type == "supply.payment.received":
+    credit = p.get("method") == "credit"
+    if event_type == "publication.charged":
+        return pair("4112", "7064", amount)
+    if event_type == "publication.payment.confirmed":
+        return pair(method, "4112", amount)
+    if event_type == "publication.charge.waived":
+        return pair("709", "4112", amount)
+    if event_type == "pro.fees.paid":
+        # Réglé par la rémunération GPU : la créance de la personne sur la plateforme n'est pas suivie dans
+        # ses livres, le règlement est donc traité comme un apport personnel (101).
+        return pair("6222", "101" if p.get("method") == "gpu_wallet" else method, amount)
+    if event_type == "pro.sale.recorded":
+        return pair("411" if credit else method, SALE_ACCOUNTS.get(p.get("category"), "706"), amount)
+    if event_type == "pro.purchase.recorded":
+        return pair("601", "401" if credit else method, amount)
+    if event_type == "pro.expense.recorded":
+        account = "6226" if p.get("category") == "payment_fees" else "62"
+        return pair(account, "401" if credit else method, amount)
+    if event_type == "pro.collection.recorded":
         return pair(method, "411", amount)
-    if event_type == "supply.received":
-        return pair("601", "401", amount)
-    if event_type == "supply.payment.sent":
+    if event_type == "pro.settlement.recorded":
         return pair("401", method, amount)
-    if event_type == "expense.recorded":
-        return pair("6226" if p.get("category") == "payment_fees" else "62", method, amount)
-    if event_type == "subscription.activated":
-        return pair("4252" if p.get("method") == "gpu_wallet" else method, "7062", amount)
-    if event_type == "subscription.refunded":
-        return pair("709", method, amount)
-    if event_type == "ai.statement.paid":
-        return pair("4252" if p.get("method") == "gpu_wallet" else method, "7063", amount)
     if event_type == "gpu.contribution.credited":
         return pair("6052", "4252", amount)
-    if event_type == "gpu.wallet.spent":
-        return pair("4252", "4674", amount)
-    if event_type == "gpu.wallet.settled":
-        return pair("4674", method, amount) if p.get("side") == "platform" else pair(method, "4675", amount)
     if event_type == "gpu.withdrawal.completed":
         return pair("4252", method, amount)
     return []
@@ -142,10 +106,9 @@ def rules(event_type, p):
 def extra_dashboard(period, position):
     s = lambda v: str(money(v))  # noqa: E731
     return {
-        "sales_revenue": s(-period["701"]), "b2b_revenue": s(-period["702"]),
-        "subscription_revenue": s(-period["7062"]), "ai_revenue": s(-period["7063"]), "refunds": s(period["709"]),
-        "purchases": s(period["601"]), "gpu_rewards": s(period["6052"]),
-        "customer_balance": s(position["4111"]), "delivery_fees_due": s(-position["4672"]),
-        "service_fees_due": s(-position["4673"]), "cod_receivable": s(position["4117"]),
-        "gpu_wallets": s(-position["4252"]),
+        "vehicle_sales": s(-period["7011"]), "part_sales": s(-period["7012"]), "services": s(-period["706"]),
+        "publication_revenue": s(-period["7064"]), "waived": s(period["709"]), "purchases": s(period["601"]),
+        "publication_fees": s(period["6222"]), "gpu_rewards": s(period["6052"]),
+        "customer_balance": s(position["411"]), "supplier_balance": s(-position["401"]),
+        "publication_receivable": s(position["4112"]), "gpu_wallets": s(-position["4252"]),
     }

@@ -1,0 +1,13 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head %}
+{% block title %}Évaluer{% endblock %}
+{% block main %}
+{% call page_head('Évaluer ' ~ provider.display_name, ACCOUNT_ROLES[provider.role] ~ ' — avis lié à une prestation réelle') %}{% endcall %}
+<form class="form card card-body" method="post" style="max-width:640px">{{ csrf() }}
+  {% for code, label in criteria.items() %}<div class="field"><label>{{ label }}</label>
+    <div class="rating-input">{% for n in range(5, 0, -1) %}<input type="radio" id="c_{{ code }}_{{ n }}" name="c_{{ code }}" value="{{ n }}" required><label for="c_{{ code }}_{{ n }}" title="{{ n }}/5"><i class="fa-solid fa-star"></i></label>{% endfor %}</div></div>{% endfor %}
+  <div class="field"><label>Commentaire</label><textarea name="comment" rows="4" maxlength="2000"></textarea></div>
+  <p class="small muted">Votre avis est publié avec votre prénom uniquement. Il peut être signalé et modéré s'il est abusif.</p>
+  <button class="btn">Publier l'évaluation</button>
+</form>
+{% endblock %}

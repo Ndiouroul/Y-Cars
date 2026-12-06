@@ -4,17 +4,29 @@
 {% block main %}
 {% call page_head('Administration Y-Motors', '30 derniers jours') %}{% endcall %}
 <div class="grid g4">
-  {{ stat('Établissements publiés', s.establishments, 'fa-store') }}
-  {{ stat('Commandes', s.orders, 'fa-receipt', s.completed ~ ' remises') }}
-  {{ stat('Volume remis', s.volume | fcfa, 'fa-coins') }}
-  {{ stat('Missions Y-Transit ouvertes', s.transit_open, 'fa-motorcycle') }}
+  {{ stat('Véhicules publiés', s.vehicles_published, 'fa-car-side') }}
+  {{ stat('Pièces publiées', s.parts_published, 'fa-gears') }}
+  {{ stat('Boutiques actives', s.shops_active, 'fa-store') }}
+  {{ stat('Nouveaux comptes', s.new_users, 'fa-user-plus') }}
+</div>
+<div class="grid g4" style="margin-top:1rem">
+  {{ stat('Demandes', s.requests, 'fa-bullhorn', s.requests_accepted ~ ' acceptées') }}
+  {{ stat('Réservations', s.bookings, 'fa-calendar-days', s.bookings_completed ~ ' terminées') }}
+  {{ stat('Encaissements', s.revenue | fcfa, 'fa-coins') }}
+  {{ stat('Frais dus', s.charges_due | fcfa, 'fa-file-invoice') }}
 </div>
 <h2 style="margin-top:1.4rem">À traiter</h2>
 <div class="grid g4">
-  <a class="card card-body" href="{{ url_for('admin.qualification') }}"><strong style="font-size:1.6rem">{{ to_qualify }}</strong><div class="muted">comptes à qualifier</div></a>
-  <a class="card card-body" href="{{ url_for('admin.validations') }}"><strong style="font-size:1.6rem">{{ to_review }}</strong><div class="muted">fiches à revoir</div></a>
-  <a class="card card-body" href="{{ url_for('admin.payments_page') }}"><strong style="font-size:1.6rem">{{ pending_payments }}</strong><div class="muted">paiements à vérifier</div></a>
-  <a class="card card-body" href="{{ url_for('admin.payments_page') }}"><strong style="font-size:1.6rem">{{ withdrawals }}</strong><div class="muted">retraits GPU demandés</div></a>
+  <a class="card card-body" href="{{ url_for('admin.validations') }}"><strong style="font-size:1.6rem">{{ to_review }}</strong><div class="muted">validations à revoir{% if late %} · <span class="badge red">{{ late }} en retard</span>{% endif %}</div></a>
+  <a class="card card-body" href="{{ url_for('admin.reports') }}"><strong style="font-size:1.6rem">{{ s.reports_open }}</strong><div class="muted">signalements ouverts</div></a>
+  <a class="card card-body" href="{{ url_for('admin.verifications') }}"><strong style="font-size:1.6rem">{{ verifications }}</strong><div class="muted">vérifications demandées</div></a>
+  <a class="card card-body" href="{{ url_for('admin.payments_page') }}"><strong style="font-size:1.6rem">{{ pending_payments }}</strong><div class="muted">paiements · {{ withdrawals }} retrait(s) GPU</div></a>
 </div>
-{% if s.incidents %}<div class="notice danger" style="margin-top:1rem">{{ s.incidents }} commande(s) en incident.</div>{% endif %}
+<div class="grid g3" style="margin-top:1rem;align-items:start">
+  <div class="card"><div class="card-head"><h3>Comptes actifs</h3></div><div class="card-body"><dl class="kv">{% for r, n in s.users_by_role.items() %}<dt>{{ ACCOUNT_ROLES.get(r, r) }}</dt><dd>{{ n }}</dd>{% endfor %}</dl></div></div>
+  <div class="card"><div class="card-head"><h3>Forfaits actifs</h3></div><div class="card-body"><dl class="kv">{% for name, n in s.plans %}<dt>{{ name }}</dt><dd>{{ n }}</dd>{% else %}<dt class="muted">—</dt><dd></dd>{% endfor %}</dl></div></div>
+  <div class="card"><div class="card-head"><h3>Recherches</h3></div><div class="card-body small">
+    <strong>Les plus fréquentes</strong>{% for d, t, n in top %}<div>{{ t }} <span class="muted">({{ d }}, {{ n }})</span></div>{% else %}<div class="muted">—</div>{% endfor %}
+    <strong style="display:block;margin-top:.6rem">Sans résultat</strong>{% for d, t, n in zero %}<div>{{ t }} <span class="muted">({{ d }}, {{ n }})</span></div>{% else %}<div class="muted">—</div>{% endfor %}</div></div>
+</div>
 {% endblock %}

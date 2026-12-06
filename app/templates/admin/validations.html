@@ -1,0 +1,19 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge, empty %}
+{% block title %}Validations{% endblock %}
+{% block main %}
+{% call page_head('Validations intelligentes', 'Y-GPU analyse ; Y-Motors décide. Aucune approbation automatique par le moteur local.') %}{% endcall %}
+{% set labels = {'vehicle': 'Véhicule', 'part': 'Pièce', 'shop': 'Boutique', 'profile': 'Profil'} %}
+{% if queue %}<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Élément</th><th>Version</th><th>Statut</th><th>Analyse</th><th>Décision</th></tr></thead><tbody>
+{% for r in queue %}{% set e = entities[r.id] %}{% set res = results[r.id] %}<tr>
+  <td><span class="badge gray">{{ labels[r.entity_type] }}</span> <a href="{{ url_for('admin.validation_detail', req_id=r.id) }}">{{ (e.name if e and e.name is defined else (e.user.display_name if e and e.user is defined else r.entity_id)) }}</a>{% if r.id in late %} <span class="badge red">en retard</span>{% endif %}
+    <div class="small muted">{{ r.operation }} · {{ r.submitted_at | dt }}</div></td>
+  <td>v{{ r.entity_version }}</td><td>{{ badge(r.status) }}{% if r.last_error %}<div class="small muted">{{ r.last_error }}</div>{% endif %}</td>
+  <td class="small">{% if res %}{{ res[-1].coherence_status }} · {{ '%.0f' % (res[-1].confidence * 100) }} %{% for f in res[-1].findings[:3] %}<div>• {{ f.category }} ({{ f.severity }})</div>{% endfor %}{% else %}—{% endif %}</td>
+  <td><form class="form" method="post">{{ csrf() }}<input type="hidden" name="req_id" value="{{ r.id }}"><input name="note" maxlength="255" placeholder="Motif (obligatoire si refus)">
+    <div class="row"><button class="btn btn-sm" name="decision" value="approved">Approuver</button><button class="btn btn-sm btn-danger" name="decision" value="rejected">Refuser</button>
+    {% if r.status in ('gpu_unavailable', 'dead_letter') %}<button class="btn btn-sm btn-outline" name="action" value="retry">Relancer</button>{% endif %}</div></form></td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}{{ empty('fa-circle-check', 'Aucune demande en attente de revue humaine.') }}{% endif %}
+<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Décisions récentes</h3></div><div class="table-wrap"><table class="table"><tbody>
+{% for r in recent %}<tr><td><span class="badge gray">{{ labels[r.entity_type] }}</span> <a href="{{ url_for('admin.validation_detail', req_id=r.id) }}" class="mono">{{ r.entity_id }}</a> v{{ r.entity_version }}</td><td>{{ badge(r.decision) }}</td><td class="small">{{ r.engine }} · {{ r.decided_at | dt }}{% if r.decided_by_id %} · humaine{% endif %}</td><td class="small muted">{{ r.decision_reason }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

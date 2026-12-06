@@ -1,581 +1,392 @@
-"""Espace professionnel /pro : comptes, établissements, postes de travail (caisse, cuisine, service, retrait,
-livraisons), catalogue, menus, équipe, stocks, achats, approvisionnement, comptabilité, statistiques, appareils.
+"""Tableaux de bord professionnels (§26) : concessionnaire, vendeur de pièces, chauffeur, mécanicien.
 
-Chaque route charge l'établissement via ``access.establishment_for`` (404 sans accès) et chaque action est
-re-vérifiée par la permission du poste dans le service métier.
+Chaque route vérifie la permission du rôle et l'appartenance de la ressource (services/access.owned) :
+un professionnel ne voit et ne modifie que ses propres boutiques, annonces, stocks et réservations.
 """
-from datetime import timedelta
+import secrets
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from ..db import Session
-from ..models import DailyMenuEntry, Item, Order, Payment
-from ..services import settings as app_settings
-from ..services import (access, accounting_client, accounts, catalog, gpu, inventory, local, orders, payments,
-                        quality, referentials, staff, stats, supply, transit, validation)
-from ..utils import DomainError, NotFound, new_id
-from .helpers import base_url, login_required, operational_required
+from ..models import User
+from ..services import (access, accounting_client, bookings, business, local, messaging, parts, payments, profiles,
+                        referentials, requests, shops, stats, subscriptions, trust, validation, vehicles)
+from ..utils import DomainError
+from .helpers import base_url, operational_required
 
 bp = Blueprint("pro", __name__, url_prefix="/pro")
 
 
 @bp.before_request
-def _auth():
-    if not g.get("user"):
-        flash("Connectez-vous pour accéder à l'espace professionnel.", "info")
-        return redirect(url_for("auth.login", next=request.full_path))
-    if g.user.state != "active":
-        return redirect(url_for("auth.profile"))
-    return None
+@operational_required
+def _guard():
+    if not g.user.is_pro:
+        abort(403)
 
 
-def _est(est_id, *perms):
-    est = access.establishment_for(g.user, est_id, *perms)
-    g.est = est
-    g.perms = access.permissions(g.user, est)
-    return est
+def _back(endpoint, **kw):
+    return redirect(url_for(endpoint, **kw))
 
 
-def _back(endpoint, est, **kw):
-    return redirect(url_for(endpoint, est_id=est.id, **kw))
+@bp.app_context_processor
+def _ctx():
+    return {"PRO_ROLES": access.PRO_ROLES, "can": lambda perm: access.can(getattr(g, "user", None), perm)}
 
 
-def render(template, est=None, **ctx):
-    return render_template(template, est=est, perms=getattr(g, "perms", set()), labels=orders.LABELS, **ctx)
+# ------------------------------------------------------------------ vue générale
+@bp.route("/")
+def dashboard():
+    user = g.user
+    data = {"usage": subscriptions.usage(user) if subscriptions.plan_type(user) else None,
+            "stats": stats.overview(user, 30), "unread": messaging.unread_total(user),
+            "bookings": bookings.of_provider(user)[:8] if access.can(user, "bookings.provide") else [],
+            "requests": requests.for_provider(user)[:8], "rating": trust.summary(user.id),
+            "completion": profiles.completion(user), "missing": profiles.missing(user),
+            "profile": profiles.get(user), "validation": validation.latest("profile", profiles.get(user).id)}
+    if user.role == "dealer":
+        data["vehicles"] = vehicles.mine(user)
+    if user.role == "parts_seller":
+        data["parts"] = parts.mine(user)
+        data["low_stock"] = [(p, l) for p in data["parts"] for l in p.shop_links
+                             if l.alert_threshold and l.stock_quantity <= l.alert_threshold]
+    if user.role in ("dealer", "parts_seller"):
+        data["shops"] = shops.mine(user)
+    return render_template("pro/dashboard.html", **data, VSTATUS=vehicles.STATUS, PSTATUS=parts.STATUS,
+                           BSTATUS=bookings.STATUS, TYPES=requests.TYPES, AVAILABILITY=profiles.AVAILABILITY)
 
 
-# ============================================================ comptes et établissements
-@bp.route("/", methods=["GET", "POST"])
-@login_required
-def home():
+@bp.route("/disponibilites", methods=["GET", "POST"])
+def availability():
+    """Disponibilité du chauffeur / mécanicien (§14.4) et périodes bloquées."""
+    access.require_perm(g.user, "availability.manage")
     if request.method == "POST":
         action = request.form.get("action")
-        if action == "account":
-            acc = accounts.add_account(g.user, request.form)
-            flash(f"Compte « {acc.name} » créé : qualification alimentaire en cours.", "success")
-        elif action == "establishment":
-            acc = accounts.get_account(g.user, request.form.get("account_id"))
-            est = accounts.create_establishment(g.user, acc, request.form)
-            flash("Établissement créé. Complétez les informations puis publiez-le.", "success")
-            return redirect(url_for("pro.settings", est_id=est.id))
-        return redirect(url_for("pro.home"))
-    ests = access.my_establishments(g.user)
-    return render("pro/home.html", accounts_list=accounts.accounts_of(g.user), establishments=ests,
-                  statuses={e.id: accounts.public_status(e) for e in ests},
-                  counts={e.id: orders.counts(e) for e in ests if access.can(g.user, e, "orders.view")},
-                  seller_classes=referentials.SELLER_CLASSES, activities=referentials.activities(),
-                  activity_map=referentials.activity_map(), owner=lambda e: access.is_owner(g.user, e))
-
-
-@bp.route("/compte/<account_id>", methods=["GET", "POST"])
-def account(account_id):
-    acc = accounts.get_account(g.user, account_id)
-    if request.method == "POST":
-        action = request.form.get("action")
-        if action == "subscribe":
-            sub, pay = accounts.request_subscription(g.user, acc, request.form.get("plan_code"),
-                                                     request.form.get("method"), request.form.get("reference"))
-            flash("Package activé (rémunération GPU)." if pay.status == "confirmed" else
-                  f"Demande enregistrée : réglez {pay.amount} FCFA en indiquant la référence {pay.reference}.",
-                  "success")
-        elif action == "pay_statement":
-            pay = payments.pay_ai_statement(g.user, acc, request.form.get("period"), request.form.get("method"))
-            flash("Relevé réglé." if pay.status == "confirmed" else
-                  f"Réglez {pay.amount} FCFA avec la référence {pay.reference}.", "success")
-        return redirect(url_for("pro.account", account_id=acc.id))
-    period = request.args.get("periode")
-    return render("pro/account.html", acc=acc, plan=accounts.effective_plan(acc), usage=accounts.usage(acc),
-                  subscription=accounts.active_subscription(acc), subscriptions=accounts.subscriptions(acc),
-                  plans=referentials.plans(), statement=validation.statement(acc, period),
-                  periods=validation.periods(acc), ai_usage=validation.usage_history(acc, 50),
-                  wallet=gpu.balance(g.user.id), pending=[p for p in payments.platform_pending()
-                                                          if p.account_id == acc.id])
-
-
-@bp.route("/consolide")
-def consolidated():
-    """Vue consolidée du propriétaire de plusieurs établissements (comptabilité séparée par établissement)."""
-    filters = accounting_client.owner_filters(g.user, {"scope_id": request.args.get("scope_id")})
-    params = {"start": request.args.get("start"), "end": request.args.get("end"), **filters}
-    data = accounting_client.call("dashboard", params, g.user)
-    report = accounting_client.call("report", {**params, "group_by": "scope_id"}, g.user)
-    names = {e.id: e.name for e in access.my_establishments(g.user)}
-    return render("pro/consolidated.html", data=data, report=report, names=names, params=params)
-
-
-# ============================================================ tableau de bord de l'établissement
-@bp.route("/<est_id>/")
-def dashboard(est_id):
-    est = _est(est_id)
-    perms = g.perms
-    return render("pro/dashboard.html", est, status=accounts.public_status(est),
-                  issues=accounts.publication_issues(est) if "establishment.manage" in perms else [],
-                  counts=orders.counts(est) if "orders.view" in perms else {},
-                  low=inventory.low_stock(est) if "stock.manage" in perms else [],
-                  expiring=inventory.expiring_lots(est) if "stock.manage" in perms else [],
-                  stats=stats.overview(est, 7) if "reports.view" in perms else None,
-                  posts=[w for w in staff.workstations(est, True)])
-
-
-# ============================================================ caisse
-@bp.route("/<est_id>/caisse")
-def cashier(est_id):
-    est = _est(est_id, "orders.check")
-    queue = orders.queue(est, ("received", "availability_check", "awaiting_customer_confirmation"))
-    to_collect = [o for o in orders.queue(est, ("confirmed", "in_preparation", "preparation_completed",
-                                                "awaiting_service", "ready_for_pickup"))
-                  if o.payment_status in ("unpaid", "pending")]
-    pending = {o.id: payments.pending_for_order(o) for o in queue + to_collect}
-    replacements = [i for i in catalog.items(est) if catalog.orderable(i)[0]]
-    return render("pro/cashier.html", est, queue=queue, to_collect=to_collect, pending=pending,
-                  replacements=replacements, proposals={o.id: orders.pending_proposal(o) for o in queue})
-
-
-@bp.route("/<est_id>/commandes/<order_id>/action", methods=["POST"])
-def order_action(est_id, order_id):
-    est = _est(est_id)
-    f, u = request.form, g.user
-    action = f.get("action")
-    back = f.get("back") or "detail"
-    result = None
-    if action == "start_check":
-        orders.start_check(u, est, order_id)
-    elif action == "confirm":
-        orders.confirm(u, est, order_id)
-        flash("Disponibilités confirmées.", "success")
-    elif action == "reject":
-        orders.reject(u, est, order_id, f.get("reason"))
-    elif action == "propose":
-        orders.propose(u, est, order_id, f)
-        flash("Proposition envoyée au client.", "success")
-    elif action == "start_preparation":
-        orders.start_preparation(u, est, order_id)
-    elif action == "toggle_line":
-        orders.toggle_line(u, est, order_id, f.get("line_id"))
-    elif action == "complete_preparation":
-        orders.complete_preparation(u, est, order_id)
-        flash("Préparation terminée.", "success")
-    elif action == "serve":
-        orders.serve(u, est, order_id)
-    elif action == "hand_pickup":
-        orders.hand_pickup(u, est, order_id)
-        flash("Commande remise.", "success")
-    elif action == "transit_handoff":
-        orders.record_transit_handoff(u, est, order_id, f.get("note"))
-        flash("Remise au livreur enregistrée.", "success")
-    elif action == "cancel":
-        orders.cancel_by_staff(u, est, order_id, f.get("reason"))
-        flash("Commande annulée.", "success")
-    elif action == "incident":
-        orders.declare_incident(u, est, order_id, f.get("reason"))
-    elif action == "resolve":
-        orders.resolve_incident(u, est, order_id, f.get("resolution"), f.get("note"))
-    elif action == "collect":
-        order = Session.get(Order, order_id)
-        if not order or order.establishment_id != est.id:
-            abort(404)
-        _, change = payments.record_counter_payment(u, est, order, f.get("method"), f.get("amount"),
-                                                    f.get("provider_reference"))
-        flash(f"Encaissé. Monnaie à rendre : {change} FCFA." if change else "Encaissé.", "success")
-    elif action == "confirm_mobile":
-        payments.confirm_mobile_by_staff(u, est, f.get("payment_id"), f.get("provider_reference"))
-        flash("Paiement mobile confirmé.", "success")
-    elif action == "refund":
-        payments.refund(u, est, f.get("payment_id"), f.get("amount"), f.get("reason"), f.get("idem"))
-        flash("Remboursement enregistré.", "success")
-    elif action == "cod_remitted":
-        order = Session.get(Order, order_id)
-        if not order or order.establishment_id != est.id:
-            abort(404)
-        payments.cod_remitted(u, est, order, f.get("method"), f.get("reference"))
-        flash("Reversement Y-Transit rapproché.", "success")
-    elif action == "reconcile":
-        order = Session.get(Order, order_id)
-        if not order or order.establishment_id != est.id:
-            abort(404)
-        transit.manual_reconcile(u, est, order)
-        flash("Mission Y-Transit resynchronisée.", "success")
-    else:
-        abort(400)
-    _ = result
-    targets = {"caisse": "pro.cashier", "cuisine": "pro.kitchen", "service": "pro.service", "retrait": "pro.pickup",
-               "livraisons": "pro.deliveries"}
-    if back in targets:
-        return _back(targets[back], est)
-    return redirect(url_for("pro.order_detail", est_id=est.id, order_id=order_id))
-
-
-# ============================================================ cuisine, service, retrait, livraisons
-@bp.route("/<est_id>/cuisine")
-def kitchen(est_id):
-    est = _est(est_id, "kitchen.prepare")
-    return render("pro/kitchen.html", est, todo=orders.queue(est, ("confirmed",)),
-                  doing=orders.queue(est, ("in_preparation",)))
-
-
-@bp.route("/<est_id>/service")
-def service(est_id):
-    est = _est(est_id, "service.serve")
-    return render("pro/service.html", est, todo=orders.queue(est, ("awaiting_service",)))
-
-
-@bp.route("/<est_id>/retrait")
-def pickup(est_id):
-    est = _est(est_id, "pickup.handoff")
-    return render("pro/pickup.html", est, todo=orders.queue(est, ("ready_for_pickup",)))
-
-
-@bp.route("/<est_id>/livraisons")
-def deliveries(est_id):
-    est = _est(est_id, "transit.supervise")
-    rows = transit.missions(est, request.args.get("statut") or None)
-    by_order = {m.order_id: Session.get(Order, m.order_id) for m in rows}
-    return render("pro/deliveries.html", est, missions=rows, by_order=by_order, mission_labels=transit.STATUS_LABELS,
-                  configured=transit.configured(), status=request.args.get("statut", ""))
-
-
-@bp.route("/<est_id>/commandes")
-def orders_list(est_id):
-    est = _est(est_id, "orders.view")
-    return render("pro/orders.html", est, rows=orders.search(est, request.args.get("statut") or None,
-                                                             request.args.get("q", "")),
-                  status=request.args.get("statut", ""), q=request.args.get("q", ""))
-
-
-@bp.route("/<est_id>/commandes/<order_id>")
-def order_detail(est_id, order_id):
-    est = _est(est_id, "orders.view")
-    order = Session.get(Order, order_id)
-    if not order or order.establishment_id != est.id:
-        abort(404)
-    return render("pro/order.html", est, order=order, events=orders.events(order), handoffs=orders.handoffs(order),
-                  pays=orders.payments_of(order), mission=transit.mission_of(order),
-                  mission_labels=transit.STATUS_LABELS, transit_events=transit.events_of(transit.mission_of(order))
-                  if transit.mission_of(order) else [], proposal=orders.pending_proposal(order),
-                  methods=payments.METHODS, idem=new_id("rk_"), rating=quality.rating_of(order))
-
-
-# ============================================================ catalogue
-@bp.route("/<est_id>/catalogue", methods=["GET", "POST"])
-def catalog_page(est_id):
-    est = _est(est_id)
-    if request.method == "POST":
-        f = request.form
-        if f.get("action") == "section":
-            catalog.save_section(g.user, est, f.get("name"), int(f.get("position") or 0), f.get("section_id") or None,
-                                 f.get("active", "1") == "1")
-            flash("Rubrique enregistrée.", "success")
-        elif f.get("action") == "availability":
-            item = catalog.get_item(est, f.get("item_id"))
-            catalog.set_availability(g.user, est, item, f.get("availability"), f.get("quantity"))
+        if action == "status":
+            profiles.set_availability(g.user, request.form.get("status"))
             flash("Disponibilité mise à jour.", "success")
-        return _back("pro.catalog_page", est)
-    if not ({"catalog.manage", "availability.update"} & g.perms):
-        abort(403)
-    return render("pro/catalog.html", est, sections=catalog.sections(est), items=catalog.items(est),
-                  availability=catalog.AVAILABILITY, kinds=referentials.KINDS,
-                  plan=accounts.effective_plan(est.account), usage=accounts.usage(est.account))
+        elif action == "block":
+            bookings.block(g.user, request.form.get("resource_type") or "user",
+                           request.form.get("resource_id") or g.user.id, request.form.get("start_at"),
+                           request.form.get("end_at"), request.form.get("note"))
+            flash("Période bloquée.", "success")
+        elif action == "unblock":
+            bookings.unblock(g.user, request.form.get("slot_id"))
+            flash("Période libérée.", "success")
+        return _back("pro.availability")
+    blocked, busy = bookings.slots("user", g.user.id, 120)
+    rentals = [v for v in vehicles.mine(g.user) if v.commercial_mode in ("rent", "both")] \
+        if g.user.role == "dealer" else []
+    vehicle_slots = {v.id: bookings.slots("vehicle", v.id, 120) for v in rentals}
+    return render_template("pro/availability.html", profile=profiles.get(g.user), blocked=blocked, busy=busy,
+                           AVAILABILITY=profiles.AVAILABILITY, rentals=rentals, vehicle_slots=vehicle_slots)
 
 
-@bp.route("/<est_id>/catalogue/nouveau", methods=["GET", "POST"])
-@bp.route("/<est_id>/catalogue/<item_id>", methods=["GET", "POST"])
-def item_edit(est_id, item_id=None):
-    est = _est(est_id, "catalog.manage")
-    item = catalog.get_item(est, item_id) if item_id else None
+# ------------------------------------------------------------------ boutiques (§8)
+@bp.route("/boutiques")
+def shop_list():
+    access.require_perm(g.user, "shops.manage")
+    return render_template("pro/shops.html", rows=shops.mine(g.user, include_closed=True), STATUS=shops.STATUS,
+                           usage=subscriptions.usage(g.user))
+
+
+@bp.route("/boutiques/nouvelle", methods=["GET", "POST"])
+@bp.route("/boutiques/<shop_id>", methods=["GET", "POST"])
+def shop_edit(shop_id=None):
+    access.require_perm(g.user, "shops.manage")
+    shop = shops.get_own(g.user, shop_id) if shop_id else None
     if request.method == "POST":
-        f = request.form
-        action = f.get("action") or "save"
-        if action == "save":
-            item = catalog.save_item(g.user, est, f, request.files, item.id if item else None)
-            flash("Fiche enregistrée : validation alimentaire en cours.", "success")
-        elif action == "options":
-            catalog.save_options(g.user, est, item, f)
-            flash("Options enregistrées.", "success")
-        elif action == "resubmit":
-            validation.resubmit(g.user, est, item)
-            flash("Fiche renvoyée en validation.", "success")
-        elif action == "recipe":
-            inventory.save_recipe(g.user, est, item, f)
-            flash("Recette enregistrée.", "success")
-        elif action == "describe":
-            text, _words, _cost = validation.generate_description(g.user, est, f, f.get("idem"))
-            flash("Description proposée (facturée au mot) : vérifiez-la puis enregistrez la fiche.", "success")
-            return render("pro/item.html", est, item=item, **_item_ctx(est, item), suggestion=text)
-        return redirect(url_for("pro.item_edit", est_id=est.id, item_id=item.id))
-    return render("pro/item.html", est, item=item, **_item_ctx(est, item), suggestion=None)
+        if request.form.get("action") == "close":
+            shops.close(g.user, shop_id)
+            flash("Boutique fermée : ses emplacements de forfait sont libérés.", "success")
+            return _back("pro.shop_list")
+        shop = shops.save(g.user, request.form, request.files, shop_id)
+        flash("Boutique enregistrée et transmise à la validation." if shop.validation_status == "pending"
+              else "Boutique enregistrée.", "success")
+        return _back("pro.shop_edit", shop_id=shop.id)
+    products = shops.products(shop) if shop else ([], [])
+    return render_template("pro/shop_edit.html", shop=shop, days=shops.DAYS, fmt=shops.format_hours,
+                           STATUS=shops.STATUS, products=products,
+                           validation=validation.latest("shop", shop.id) if shop else None)
 
 
-def _item_ctx(est, item):
-    return {"sections": catalog.sections(est), "categories": referentials.categories(), "kinds": referentials.KINDS,
-            "units": catalog.SALE_UNITS, "allergens": catalog.ALLERGENS, "availability": catalog.AVAILABILITY,
-            "history": validation.history(item) if item else [], "changes": catalog.item_changes(item) if item else [],
-            "recipe": {r.ingredient_id: r for r in inventory.recipe(item)} if item else {},
-            "ingredients": inventory.ingredients(est), "ing_units": inventory.UNIT_LABELS,
-            "cost": inventory.theoretical_cost(item) if item else None, "idem": new_id("greq_"),
-            "price_per_word": app_settings.current()["ai_generation_price_per_word"]}
+# ------------------------------------------------------------------ véhicules (§9)
+@bp.route("/vehicules")
+def vehicle_list():
+    access.require_perm(g.user, "vehicles.manage")
+    status = request.args.get("statut") or None
+    return render_template("pro/vehicles.html", rows=vehicles.mine(g.user, status), STATUS=vehicles.STATUS,
+                           status=status, usage=subscriptions.usage(g.user), MODES=vehicles.MODES)
 
 
-# ============================================================ menus du jour
-@bp.route("/<est_id>/menus", methods=["GET", "POST"])
-def menus(est_id):
-    est = _est(est_id, "catalog.manage")
+def _vehicle_ctx(v, section):
+    cat = referentials.category(v.category) if v else None
+    return {"v": v, "section": section, "SECTIONS": vehicles.SECTIONS, "SECTION_STATES": vehicles.SECTION_STATES,
+            "STATUS": vehicles.STATUS, "MODES": vehicles.MODES, "categories": referentials.entries("vehicle_category"),
+            "brands": referentials.entries("brand"), "models": referentials.models_by_brand(),
+            "tech_fields": referentials.category_fields(v.category, "technical") if v else [],
+            "cond_fields": referentials.category_fields(v.category, "condition") if v else [],
+            "usage_unit": (cat.data or {}).get("usage_unit", "km") if cat else "km",
+            "my_shops": shops.mine(g.user), "history": vehicles.history(v.id) if v else [],
+            "HISTORY_KINDS": vehicles.HISTORY_KINDS, "transitions": vehicles.OWNER_TRANSITIONS.get(v.status, set())
+            if v else set(), "validation": validation.latest("vehicle", v.id) if v else None,
+            "results": validation.results_of(validation.latest("vehicle", v.id)) if v and
+            validation.latest("vehicle", v.id) else [], "payment_methods": business.METHODS,
+            "versions": validation.versions("vehicle", v.id) if v else []}
+
+
+@bp.route("/vehicules/nouveau", methods=["GET", "POST"])
+def vehicle_new():
+    access.require_perm(g.user, "vehicles.manage")
     if request.method == "POST":
-        menu = catalog.save_menu(g.user, est, request.form)
-        return redirect(url_for("pro.menu_edit", est_id=est.id, menu_id=menu.id))
-    return render("pro/menus.html", est, menus=catalog.menus(est, include_archived=True),
-                  plan=accounts.effective_plan(est.account))
+        v, errors = vehicles.save_section(g.user, "general", request.form)
+        flash("Informations générales enregistrées." + (f" À compléter : {', '.join(errors)}." if errors else ""),
+              "success" if not errors else "info")
+        return _back("pro.vehicle_edit", vehicle_id=v.id, section="technical")
+    return render_template("pro/vehicle_edit.html", **_vehicle_ctx(None, "general"))
 
 
-@bp.route("/<est_id>/menus/<menu_id>", methods=["GET", "POST"])
-def menu_edit(est_id, menu_id):
-    est = _est(est_id)
-    menu = catalog.get_menu(est, menu_id)
+@bp.route("/vehicules/<vehicle_id>", methods=["GET", "POST"])
+def vehicle_edit(vehicle_id):
+    access.require_perm(g.user, "vehicles.manage")
+    section = request.values.get("section") or "general"
     if request.method == "POST":
-        f = request.form
-        action = f.get("action")
-        if action == "save":
-            catalog.save_menu(g.user, est, f, menu.id)
-        elif action == "entries":
-            catalog.save_entries(g.user, est, menu, f)
-        elif action in ("publish", "unpublish", "archive"):
-            catalog.publish_menu(g.user, est, menu, action)
-        elif action == "sold_out":
-            catalog.set_entry_sold_out(g.user, est, f.get("entry_id"), f.get("value") == "1")
-        else:
-            abort(400)
-        flash("Menu mis à jour.", "success")
-        return redirect(url_for("pro.menu_edit", est_id=est.id, menu_id=menu.id))
-    if not ({"catalog.manage", "availability.update"} & g.perms):
-        abort(403)
-    entries = {e.item_id: e for e in menu.entries}
-    return render("pro/menu.html", est, menu=menu, entries=entries, items=catalog.items(est),
-                  remaining=lambda e: catalog.remaining(Session.get(Item, e.item_id), e))
-
-
-# ============================================================ paramètres de l'établissement
-@bp.route("/<est_id>/parametres", methods=["GET", "POST"])
-def settings(est_id):
-    est = _est(est_id, "establishment.manage")
-    if request.method == "POST":
-        f = request.form
-        action = f.get("action")
-        if action == "info":
-            accounts.update_establishment(g.user, est, f, request.files)
-        elif action == "hours":
-            accounts.update_hours(g.user, est, f)
-        elif action == "modes":
-            accounts.update_modes(g.user, est, f)
-        elif action == "override":
-            accounts.set_override(g.user, est, f.get("override"), f.get("note"))
-        elif action in ("publish", "unpublish"):
-            accounts.publish(g.user, est, action == "publish")
-        elif action == "settlement":
-            payments.record_settlement(g.user, est, f.get("kind"), f.get("amount"), f.get("method"), f.get("reference"))
-        else:
-            abort(400)
-        flash("Paramètres enregistrés.", "success")
-        return _back("pro.settings", est)
-    return render("pro/settings.html", est, rules=accounts.rules(est), days=accounts.DAYS,
-                  fmt_hours=accounts.format_hours, overrides=accounts.OVERRIDES, issues=accounts.publication_issues(est),
-                  payment_modes=accounts.PAYMENT_MODES, activities=referentials.activity_map(),
-                  transit_ok=transit.configured(), public_url=f"{base_url()}{url_for('public.establishment', slug=est.slug)}")
-
-
-# ============================================================ équipe
-@bp.route("/<est_id>/equipe", methods=["GET", "POST"])
-def team(est_id):
-    est = _est(est_id, "staff.manage")
-    if request.method == "POST":
-        f = request.form
-        action = f.get("action")
-        if action == "workstation":
-            staff.save_workstation(g.user, est, f, f.get("ws_id") or None)
-        elif action == "invite":
-            staff.invite(g.user, est, f.get("email"), f.getlist("ws_ids"), base_url())
-            flash("Invitation envoyée.", "success")
-        elif action == "posts":
-            staff.set_posts(g.user, est, f.get("member_id"), f.getlist("ws_ids"))
+        action = request.form.get("action", "section")
+        if action == "section":
+            v, errors = vehicles.save_section(g.user, section, request.form, request.files, vehicle_id)
+            flash(f"{vehicles.SECTIONS[section]} : " + ("validé." if not errors else f"à compléter — {', '.join(errors)}."),
+                  "success" if not errors else "info")
+            order = list(vehicles.SECTIONS)
+            if not errors and order.index(section) < len(order) - 1:
+                section = order[order.index(section) + 1]
+        elif action == "submit":
+            vehicles.submit(g.user, vehicle_id)
+            flash("Annonce soumise à la validation intelligente.", "success")
+        elif action == "shops":
+            overrides = {sid: request.form.get(f"price_{sid}", "") for sid in request.form.getlist("shop_ids")}
+            vehicles.set_shops(g.user, vehicle_id, request.form.getlist("shop_ids"), overrides)
+            flash("Boutiques mises à jour.", "success")
+            section = "shops"
+        elif action == "shop_availability":
+            vehicles.set_shop_availability(g.user, vehicle_id, request.form.get("shop_id"), request.form.get("status"))
+            section = "shops"
+        elif action == "publish":
+            vehicles.publish_by_owner(g.user, vehicle_id)
+            flash("Annonce publiée.", "success")
         elif action == "status":
-            staff.set_member_status(g.user, est, f.get("member_id"), f.get("status"))
-        else:
-            abort(400)
-        return _back("pro.team", est)
-    return render("pro/team.html", est, workstations=staff.workstations(est), members=staff.members(est),
-                  history=staff.post_history(est), permissions=access.PERMISSIONS)
+            vehicles.change_status(g.user, vehicle_id, request.form.get("status"), request.form.get("reason", ""))
+            flash("Statut mis à jour.", "success")
+        elif action == "sale":
+            vehicles.record_sale(g.user, vehicle_id, request.form.get("amount"), request.form.get("method"),
+                                 request.form.get("shop_id") or None)
+            flash("Vente enregistrée dans votre comptabilité.", "success")
+        elif action == "history":
+            vehicles.add_history(g.user, vehicle_id, request.form, request.files)
+            flash("Événement ajouté à l'historique.", "success")
+            section = "history"
+        return _back("pro.vehicle_edit", vehicle_id=vehicle_id, section=section)
+    v = vehicles.get_own(g.user, vehicle_id)
+    return render_template("pro/vehicle_edit.html", **_vehicle_ctx(v, section))
 
 
-# ============================================================ stocks, achats, dépenses
-@bp.route("/<est_id>/stocks", methods=["GET", "POST"])
-def stock(est_id):
-    est = _est(est_id, "stock.manage")
+# ------------------------------------------------------------------ pièces (§10)
+@bp.route("/pieces")
+def part_list():
+    access.require_perm(g.user, "parts.manage")
+    status = request.args.get("statut") or None
+    return render_template("pro/parts.html", rows=parts.mine(g.user, status), STATUS=parts.STATUS, status=status,
+                           usage=subscriptions.usage(g.user), total=parts.total_stock)
+
+
+def _part_ctx(p):
+    latest = validation.latest("part", p.id) if p else None
+    return {"p": p, "STATUS": parts.STATUS, "CONDITIONS": parts.CONDITIONS, "MOVEMENTS": parts.MOVEMENTS,
+            "categories": referentials.entries("part_category"), "brands": referentials.entries("brand"),
+            "vehicle_categories": referentials.entries("vehicle_category"), "my_shops": shops.mine(g.user),
+            "movements": parts.movements(p) if p else [], "validation": latest,
+            "results": validation.results_of(latest) if latest else [],
+            "transitions": parts.OWNER_TRANSITIONS.get(p.status, set()) if p else set(),
+            "payment_methods": business.METHODS, "missing": parts._missing(p) if p else []}
+
+
+@bp.route("/pieces/nouvelle", methods=["GET", "POST"])
+@bp.route("/pieces/<part_id>", methods=["GET", "POST"])
+def part_edit(part_id=None):
+    access.require_perm(g.user, "parts.manage")
     if request.method == "POST":
-        f = request.form
-        action = f.get("action")
-        if action == "ingredient":
-            inventory.save_ingredient(g.user, est, f, f.get("ingredient_id") or None)
-        elif action == "movement":
-            inventory.movement(g.user, est, f.get("ingredient_id"), f.get("kind"), f.get("quantity"), f.get("reason"),
-                               f.get("unit"), f"web:{f.get('idem')}" if f.get("idem") else None,
-                               f.get("lot_id") or None, f.get("unit_cost"))
-        elif action == "count":
-            inv = inventory.start_count(g.user, est, f.get("note"))
-            return redirect(url_for("pro.inventory_count", est_id=est.id, count_id=inv.id))
-        else:
-            abort(400)
-        flash("Stock mis à jour.", "success")
-        return _back("pro.stock", est)
-    ings = inventory.ingredients(est, include_inactive=True)
-    return render("pro/stock.html", est, ingredients=ings, low=inventory.low_stock(est),
-                  expiring=inventory.expiring_lots(est), history=inventory.history(est, request.args.get("ing"), 100),
-                  units=inventory.UNIT_LABELS, kinds=inventory.MOVEMENT_KINDS, manual=inventory.MANUAL_KINDS,
-                  counts=inventory.counts(est), lots={i.id: inventory.lots(i) for i in ings if i.track_lots},
-                  names={i.id: i for i in ings}, idem=new_id("mv_"))
+        action = request.form.get("action", "save")
+        if action == "save":
+            p, missing = parts.save(g.user, request.form, request.files, part_id)
+            flash("Fiche enregistrée." + (f" À compléter : {', '.join(missing)}." if missing else ""),
+                  "success" if not missing else "info")
+            return _back("pro.part_edit", part_id=p.id)
+        if action == "submit":
+            parts.submit(g.user, part_id)
+            flash("Pièce soumise à la validation intelligente.", "success")
+        elif action == "shops":
+            parts.set_shops(g.user, part_id, request.form.getlist("shop_ids"))
+            flash("Boutiques mises à jour.", "success")
+        elif action == "link":
+            parts.update_link(g.user, part_id, request.form.get("shop_id"), request.form)
+            flash("Réglages de la boutique enregistrés.", "success")
+        elif action == "stock":
+            parts.move_stock(g.user, part_id, request.form.get("shop_id"), request.form.get("kind"),
+                             request.form.get("quantity"), request.form.get("reason", ""),
+                             request.form.get("unit_amount") or None, request.form.get("method") or "cash",
+                             reference=f"web:{request.form.get('idem')}" if request.form.get("idem") else None)
+            flash("Mouvement de stock enregistré.", "success")
+        elif action == "publish":
+            parts.publish_by_owner(g.user, part_id)
+            flash("Pièce publiée.", "success")
+        elif action == "status":
+            parts.change_status(g.user, part_id, request.form.get("status"), request.form.get("reason", ""))
+            flash("Statut mis à jour.", "success")
+        return _back("pro.part_edit", part_id=part_id)
+    p = parts.get_own(g.user, part_id) if part_id else None
+    return render_template("pro/part_edit.html", **_part_ctx(p), idem=secrets.token_hex(12))
 
 
-@bp.route("/<est_id>/stocks/inventaire/<count_id>", methods=["GET", "POST"])
-def inventory_count(est_id, count_id):
-    est = _est(est_id, "stock.manage")
+@bp.route("/stocks")
+def stock():
+    access.require_perm(g.user, "stock.manage")
+    rows = [(p, l) for p in parts.mine(g.user) if p.status != "archived" for l in p.shop_links]
+    shop_id = request.args.get("boutique")
+    if shop_id:
+        rows = [(p, l) for p, l in rows if l.shop_id == shop_id]
+    return render_template("pro/stock.html", rows=rows, my_shops=shops.mine(g.user), shop_id=shop_id,
+                           MOVEMENTS=parts.MOVEMENTS, STATUS=parts.STATUS, idem=secrets.token_hex(12))
+
+
+# ------------------------------------------------------------------ demandes reçues (§15)
+@bp.route("/demandes")
+def request_list():
+    access.require_perm(g.user, "requests.respond")
+    return render_template("pro/requests.html", rows=requests.for_provider(g.user), TYPES=requests.TYPES,
+                           STATUS=requests.STATUS)
+
+
+@bp.route("/demandes/<request_id>", methods=["GET", "POST"])
+def request_detail(request_id):
+    access.require_perm(g.user, "requests.respond")
+    r = requests.get_for_provider(g.user, request_id)
     if request.method == "POST":
-        inventory.save_count(g.user, est, count_id, request.form, request.form.get("action") == "validate")
-        flash("Inventaire enregistré.", "success")
-        return redirect(url_for("pro.inventory_count", est_id=est.id, count_id=count_id))
-    return render("pro/inventory.html", est, inv=inventory.get_count(est, count_id), units=inventory.UNIT_LABELS)
+        requests.respond(g.user, r.id, request.form.get("kind"), request.form.get("text"), request.form.get("price"))
+        flash("Réponse envoyée au client.", "success")
+        return _back("pro.request_detail", request_id=r.id)
+    from sqlalchemy import select
+    from ..models import ServiceResponse
+    mine = Session.scalar(select(ServiceResponse).where(ServiceResponse.request_id == r.id,
+                                                        ServiceResponse.provider_id == g.user.id))
+    my_quotes = [q for q in requests.quotes_for(g.user) if q.request_id == r.id]
+    return render_template("pro/request.html", r=r, mine=mine, quotes=my_quotes, TYPES=requests.TYPES,
+                           STATUS=requests.STATUS, KINDS=requests.RESPONSE_KINDS, QSTATUS=requests.QUOTE_STATUS,
+                           customer=Session.get(User, r.customer_id))
 
 
-@bp.route("/<est_id>/achats", methods=["GET", "POST"])
-def purchases(est_id):
-    est = _est(est_id)
+@bp.route("/devis/nouveau", methods=["POST"])
+def quote_new():
+    """Devis rattaché à une demande diffusée au professionnel, ou à une conversation dont il est participant."""
+    access.require_perm(g.user, "requests.respond")
+    send_now = request.form.get("send_now") == "1"
+    if request.form.get("request_id"):
+        r = requests.get_for_provider(g.user, request.form.get("request_id"))
+        q = requests.create_quote(g.user, request.form, r.customer_id, request=r, send_now=send_now)
+    else:
+        conv_id = request.form.get("conversation_id")
+        messaging.check_participant(g.user, conv_id)
+        from ..models import Conversation
+        conv = Session.get(Conversation, conv_id)
+        other = next((p.user_id for p in conv.participants if p.user_id != g.user.id), None)
+        q = requests.create_quote(g.user, request.form, other, send_now=send_now)
+    flash(f"Devis {q.number} {'envoyé' if q.status == 'sent' else 'enregistré en brouillon'}.", "success")
+    return redirect(url_for("public.quote", quote_id=q.id))
+
+
+# ------------------------------------------------------------------ forfait, frais, paiements (§11)
+@bp.route("/forfait", methods=["GET", "POST"])
+def plan():
+    access.require_perm(g.user, "subscription.manage")
     if request.method == "POST":
-        f = request.form
-        action = f.get("action")
-        if action == "supplier":
-            inventory.save_supplier(g.user, est, f, f.get("supplier_id") or None)
-        elif action == "purchase":
-            inventory.create_purchase(g.user, est, f)
-        elif action == "receive":
-            inventory.receive_purchase(g.user, est, f.get("purchase_id"), f.get("paid") == "1", f.get("method"))
+        action = request.form.get("action")
+        if action == "change":
+            subscriptions.change_plan(g.user, request.form.get("code"), request.form.get("reason", ""))
+            flash("Forfait modifié.", "success")
         elif action == "pay":
-            inventory.pay_purchase(g.user, est, f.get("purchase_id"), f.get("method"))
-        elif action == "cancel":
-            inventory.cancel_purchase(g.user, est, f.get("purchase_id"))
-        elif action == "invoice":
-            inventory.attach_invoice(g.user, est, f.get("purchase_id"), request.files.get("invoice"))
-        elif action == "expense":
-            inventory.record_expense(g.user, est, f)
-        else:
-            abort(400)
-        flash("Enregistré.", "success")
-        return _back("pro.purchases", est)
-    if not ({"purchases.manage", "establishment.manage"} & g.perms):
-        abort(403)
-    return render("pro/purchases.html", est, suppliers=inventory.suppliers(est, True),
-                  purchases=inventory.purchases(est), expenses=inventory.expenses(est),
-                  ingredients=inventory.ingredients(est), units=inventory.UNIT_LABELS,
-                  categories=inventory.EXPENSE_CATEGORIES, methods=payments.METHODS, pay_methods=inventory.PAY_METHODS)
+            pay = payments.pay_charges(g.user, request.form.getlist("charge_ids"), request.form.get("method"),
+                                       request.form.get("note", ""))
+            if pay.status == "confirmed":
+                flash(f"Paiement confirmé — reçu {pay.receipt_number}.", "success")
+            elif pay.method in payments.MOBILE:
+                flash(f"Paiement {pay.reference} en attente : réglez {pay.amount} FCFA avec "
+                      f"{payments.METHODS[pay.method]} en indiquant la référence {pay.reference}.", "info")
+            else:
+                flash(f"Paiement {pay.reference} enregistré : il sera confirmé par la comptabilité Y-Motors.", "info")
+        elif action == "cancel_payment":
+            payments.cancel(g.user, request.form.get("payment_id"))
+            flash("Paiement annulé.", "success")
+        return _back("pro.plan")
+    usage = subscriptions.usage(g.user)
+    from ..services import gpu
+    return render_template("pro/plan.html", usage=usage, plans=referentials.plans(subscriptions.plan_type(g.user)),
+                           charges=subscriptions.charges(g.user), payments_list=payments.of_user(g.user),
+                           history=subscriptions.history(g.user), METHODS=payments.METHODS,
+                           gpu_balance=gpu.balance(g.user.id))
 
 
-# ============================================================ approvisionnement entre professionnels
-@bp.route("/<est_id>/approvisionnement")
-def supply_list(est_id):
-    est = _est(est_id, "purchases.manage")
-    return render("pro/supply_list.html", est, rows=supply.orders_of(est),
-                  suppliers=supply.suppliers_available(est, request.args.get("q", "")), status_labels=supply.STATUS,
-                  q=request.args.get("q", ""))
-
-
-@bp.route("/<est_id>/approvisionnement/fournisseur/<supplier_id>", methods=["GET", "POST"])
-def supply_new(est_id, supplier_id):
-    est = _est(est_id, "purchases.manage")
-    sup = Session.get(type(est), supplier_id)
-    if not sup or sup not in supply.suppliers_available(est):
-        abort(404)
+# ------------------------------------------------------------------ comptabilité et gestion (readme_cons §5.1)
+@bp.route("/comptabilite", methods=["GET", "POST"])
+def accounting():
+    access.require_perm(g.user, "accounting.view")
     if request.method == "POST":
-        so = supply.request(g.user, est, sup.id, request.form)
-        flash("Demande envoyée au fournisseur.", "success")
-        return redirect(url_for("pro.supply_detail", est_id=est.id, so_id=so.id))
-    return render("pro/supply_new.html", est, sup=sup, offer=supply.supplier_offer(sup), rules=accounts.rules(sup),
-                  unit_price=catalog.unit_price)
+        business.record(g.user, request.form.get("kind"), request.form.get("amount"), request.form.get("method"),
+                        request.form.get("label"), request.form.get("category") or "",
+                        request.form.get("scope_id") or None,
+                        reference=f"web:{request.form.get('idem')}" if request.form.get("idem") else None)
+        flash("Opération enregistrée et comptabilisée.", "success")
+        return _back("pro.accounting", scope_id=request.form.get("scope_id") or "")
+    requested = {"scope_id": request.args.get("scope_id"), "start": request.args.get("start"),
+                 "end": request.args.get("end")}
+    filters = accounting_client.pro_filters(g.user, requested)
+    data = accounting_client.call("dashboard", {"start": requested["start"], "end": requested["end"], **filters},
+                                  g.user)
+    journal = accounting_client.call("journal", {"limit": 100, **filters}, g.user)
+    return render_template("pro/accounting.html", data=data, journal=journal, params=requested,
+                           scopes=business.scopes(g.user), KINDS=business.KINDS, METHODS=business.METHODS,
+                           CATEGORIES=business.CATEGORIES, entries=business.entries(g.user, requested["scope_id"]),
+                           idem=secrets.token_hex(12))
 
 
-@bp.route("/<est_id>/approvisionnement/<so_id>", methods=["GET", "POST"])
-def supply_detail(est_id, so_id):
-    est = _est(est_id)
-    if request.method == "POST":
-        f = request.form
-        action = f.get("action")
-        if action == "message":
-            supply.post_message(g.user, est, so_id, f.get("body"))
-        elif action == "accept":
-            supply.accept(g.user, est, so_id)
-        elif action == "reject":
-            supply.reject(g.user, est, so_id, f.get("reason"))
-        elif action == "cancel":
-            supply.cancel(g.user, est, so_id, f.get("reason"))
-        elif action == "ship":
-            supply.ship(g.user, est, so_id)
-        elif action == "receive":
-            mapping = {k[4:]: v for k, v in f.items() if k.startswith("map_") and v}
-            mapping.update({f"unit_{k[5:]}": v for k, v in f.items() if k.startswith("unit_") and v})
-            supply.receive(g.user, est, so_id, mapping)
-        elif action == "declare_payment":
-            supply.declare_payment(g.user, est, so_id, f.get("method"), f.get("reference"))
-        elif action == "confirm_payment":
-            supply.confirm_payment(g.user, est, so_id)
-        else:
-            abort(400)
-        return redirect(url_for("pro.supply_detail", est_id=est.id, so_id=so_id))
-    so, side = supply.get(g.user, est, so_id)
-    from ..models import Establishment
-    return render("pro/supply_detail.html", est, so=so, side=side, messages=supply.messages(so),
-                  other=Session.get(Establishment, so.supplier_establishment_id if side == "buyer"
-                                    else so.buyer_establishment_id),
-                  status_labels=supply.STATUS, ingredients=inventory.ingredients(est) if side == "buyer" else [],
-                  units=inventory.UNIT_LABELS)
-
-
-# ============================================================ comptabilité et statistiques
-@bp.route("/<est_id>/comptabilite")
-def accounting(est_id):
-    est = _est(est_id, "reports.view")
-    params = {"start": request.args.get("start"), "end": request.args.get("end"),
-              **accounting_client.establishment_filters(g.user, est)}
-    data = accounting_client.call("dashboard", params, g.user)
-    journal = accounting_client.call("journal", {"limit": 100, **accounting_client.establishment_filters(g.user, est)},
-                                     g.user)
-    chart = accounting_client.call("chart", {}, g.user)
-    return render("pro/accounting.html", est, data=data, journal=journal, chart=chart, params=params,
-                  payments_list=payments.for_establishment(est, 50))
-
-
-@bp.route("/<est_id>/statistiques")
-def statistics(est_id):
-    est = _est(est_id, "reports.view")
+@bp.route("/statistiques")
+def statistics():
     try:
         days = int(request.args.get("jours", 30))
     except ValueError:
         days = 30
-    return render("pro/stats.html", est, s=stats.overview(est, days), metrics=stats.METRICS,
-                  ratings=quality.ratings(est, limit=30), modes=accounts.MODES)
+    return render_template("pro/stats.html", s=stats.overview(g.user, days), metrics=stats.METRICS,
+                           BSTATUS=bookings.STATUS, QSTATUS=requests.QUOTE_STATUS)
 
 
-# ============================================================ appareils locaux (hors connexion)
-@bp.route("/<est_id>/appareils", methods=["GET", "POST"])
-def devices(est_id):
-    est = _est(est_id)
+@bp.route("/evaluations")
+def reviews():
+    return render_template("pro/reviews.html", rating=trust.summary(g.user.id),
+                           criteria=trust.CRITERIA.get(g.user.role, {}))
+
+
+# ------------------------------------------------------------------ appareils locaux (hors connexion)
+@bp.route("/appareils", methods=["GET", "POST"])
+def devices():
+    access.require_perm(g.user, "devices.manage")
     token = None
     if request.method == "POST":
         if request.form.get("action") == "register":
-            dev, token = local.register_device(g.user, est, request.form.get("name"))
+            _, token = local.register_device(g.user, request.form.get("name"), request.form.get("shop_id") or None)
             flash("Appareil enregistré : copiez le jeton maintenant, il ne sera plus affiché.", "success")
         elif request.form.get("action") == "revoke":
-            local.revoke_device(g.user, est, request.form.get("device_id"))
+            local.revoke_device(g.user, request.form.get("device_id"))
             flash("Appareil révoqué.", "success")
-            return _back("pro.devices", est)
-    rows = local.devices(est)
-    if "devices.manage" not in g.perms:
-        rows = [d for d in rows if d.user_id == g.user.id]
-    return render("pro/devices.html", est, devices=rows, token=token, api_base=base_url(),
-                  operations=local.OPERATIONS)
+            return _back("pro.devices")
+    return render_template("pro/devices.html", devices=local.devices(g.user), token=token, api_base=base_url(),
+                           operations=local.OPERATIONS,
+                           my_shops=shops.mine(g.user) if g.user.role in ("dealer", "parts_seller") else [])
 
 
-__all__ = ["DailyMenuEntry", "Payment", "timedelta", "DomainError", "NotFound", "operational_required"]
+__all__ = ["DomainError"]

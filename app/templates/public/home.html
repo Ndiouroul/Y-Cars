@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import vehicle_card, part_card %}
+{% block title %}Véhicules, pièces, chauffeurs et mécaniciens{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="container">
+    <div>
+      <span class="eyebrow" style="color:#c7d7fb">Y-Motors · écosystème Cons</span>
+      <h1>Le bon véhicule, la bonne pièce, le bon professionnel.</h1>
+      <p class="lead">Annonces analysées avant publication, boutiques géolocalisées, stocks par boutique, chauffeurs et mécaniciens évalués après chaque prestation.</p>
+      <form class="hero-search home-search" method="get" action="{{ url_for('public.results') }}" role="search">
+        <select name="domain" aria-label="Domaine" data-domain-select>{% for k, v in DOMAINS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <input name="q" placeholder="Ex. Toyota automatique moins de 8 millions à Dakar" aria-label="Recherche" class="grow">
+        <button class="btn"><i class="fa-solid fa-magnifying-glass"></i></button>
+      </form>
+      <div class="chips" style="margin-top:1rem">{% for k, v in DOMAINS.items() %}<a class="chip light" href="{{ url_for('public.results', domain=k) }}">{{ v }}</a>{% endfor %}</div>
+    </div>
+    <div class="hero-card hero-visual">
+      <h3 style="color:#fff"><i class="fa-solid fa-wand-magic-sparkles"></i> Assistant Y-Motors</h3>
+      <p class="small" style="color:#d2def8">Décrivez votre besoin en quelques mots : l'assistant comprend, pose des questions et vous montre les annonces réelles disponibles.</p>
+      <div class="stack">{% for s in suggestions[:3] %}
+        <form method="post" action="{{ url_for('public.assistant_page') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="message" value="{{ s }}"><button class="btn btn-light btn-sm btn-block" style="justify-content:flex-start">« {{ s }} »</button></form>{% endfor %}</div>
+    </div>
+  </div>
+</section>
+
+<section class="section"><div class="container">
+  <div class="section-head"><h2>Catégories</h2><a href="{{ url_for('public.results', domain='buy') }}">Tout voir</a></div>
+  <div class="chips">{% for c in categories %}<a class="chip" href="{{ url_for('public.results', domain='buy', category=c.code) }}">{{ c.name }}</a>{% endfor %}</div>
+</div></section>
+
+{% if latest %}
+<section class="section"><div class="container">
+  <div class="section-head"><h2>Derniers véhicules publiés</h2><a href="{{ url_for('public.results', domain='buy', sort='recent') }}">Voir plus</a></div>
+  <div class="ad-grid">{% for v in latest %}{{ vehicle_card(v, (v.shop_links | map(attribute='shop') | selectattr('status', 'equalto', 'active') | first)) }}{% endfor %}</div>
+</div></section>
+{% endif %}
+
+{% if latest_parts %}
+<section class="section"><div class="container">
+  <div class="section-head"><h2>Pièces détachées récentes</h2><a href="{{ url_for('public.results', domain='parts', sort='recent') }}">Voir plus</a></div>
+  <div class="ad-grid">{% for p in latest_parts %}{{ part_card(p) }}{% endfor %}</div>
+</div></section>
+{% endif %}
+
+<section class="section"><div class="container">
+  <div class="grid g4">
+    <div class="card card-body"><i class="fa-solid fa-shield-halved" style="color:var(--blue-600);font-size:1.4rem"></i><h3>Annonces contrôlées</h3><p class="small muted">Chaque annonce et chaque modification sensible passent par une analyse de cohérence, puis la décision de Y-Motors.</p></div>
+    <div class="card card-body"><i class="fa-solid fa-location-dot" style="color:var(--blue-600);font-size:1.4rem"></i><h3>Près de chez vous</h3><p class="small muted">Boutiques géolocalisées, stocks et prix propres à chaque boutique, recherche par distance.</p></div>
+    <div class="card card-body"><i class="fa-solid fa-star" style="color:var(--blue-600);font-size:1.4rem"></i><h3>Professionnels évalués</h3><p class="small muted">Les évaluations ne sont possibles qu'après une prestation réelle (réservation, devis ou demande acceptée).</p></div>
+    <div class="card card-body"><i class="fa-solid fa-bullhorn" style="color:var(--blue-600);font-size:1.4rem"></i><h3>Publiez une demande</h3><p class="small muted">Les professionnels de votre zone vous répondent, proposent un tarif et négocient dans la messagerie.</p>
+      <a class="btn btn-sm" href="{{ url_for('public.new_request') }}">Publier une demande</a></div>
+  </div>
+</div></section>
+{% endblock %}

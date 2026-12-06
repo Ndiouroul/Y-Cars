@@ -1,0 +1,38 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge, validation_box %}
+{% block title %}{{ shop.name if shop else 'Nouvelle boutique' }}{% endblock %}
+{% block main %}
+{% call page_head(shop.name if shop else 'Nouvelle boutique', (STATUS[shop.status] if shop else 'Brouillon'), url_for('pro.shop_list')) %}
+  {% if shop and shop.status == 'active' %}<a class="btn btn-sm btn-outline" href="{{ url_for('public.shop', slug=shop.slug) }}">Voir la page publique</a>{% endif %}
+{% endcall %}
+{{ validation_box(validation) }}
+{% if shop and shop.validation_status in ('pending', 'review') and shop.public %}<div class="notice small">La version publiée reste affichée jusqu'à la validation de vos modifications.</div>{% endif %}
+<form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}
+<div class="grid g2" style="align-items:start">
+  <div class="card card-body">
+    <div class="field"><label>Nom *</label><input name="name" required maxlength="120" value="{{ shop.name if shop }}"></div>
+    <div class="field"><label>Description</label><textarea name="description" rows="3" maxlength="3000">{{ shop.description if shop }}</textarea></div>
+    <div class="field"><label>Adresse *</label><input name="address" required maxlength="255" value="{{ shop.address if shop }}"></div>
+    <div class="grid g2"><div class="field"><label>Quartier</label><input name="district" maxlength="80" value="{{ shop.district if shop }}"></div><div class="field"><label>Ville *</label><input name="city" required maxlength="80" value="{{ shop.city if shop }}"></div></div>
+    <div class="grid g2"><div class="field"><label>Région *</label><input name="region" required maxlength="80" value="{{ shop.region if shop }}"></div><div class="field"><label>Pays</label><input name="country" maxlength="60" value="{{ shop.country if shop else 'Sénégal' }}"></div></div>
+    <div class="field"><label>Téléphone *</label><input name="phone" required inputmode="tel" value="{{ shop.phone if shop }}"></div>
+    <div class="grid g2"><div class="field"><label>Latitude *</label><input name="lat" inputmode="decimal" data-geo="lat" value="{{ shop.lat if shop and shop.lat is not none }}"></div><div class="field"><label>Longitude *</label><input name="lng" inputmode="decimal" data-geo="lng" value="{{ shop.lng if shop and shop.lng is not none }}"></div></div>
+    <button type="button" class="btn btn-sm btn-outline" data-geolocate><i class="fa-solid fa-location-crosshairs"></i> Position actuelle</button>
+  </div>
+  <div class="stack">
+    <div class="card card-body"><h3>Horaires</h3><p class="small muted">Format : 08:00-12:30, 14:00-19:00 — vide = fermé.</p>
+      {% for d in range(7) %}<div class="field row"><label style="width:90px">{{ days[d] }}</label><input name="hours_{{ d }}" value="{{ fmt((shop.opening_hours or {}).get(d | string)) if shop }}" class="grow" placeholder="08:00-18:00"></div>{% endfor %}</div>
+    <div class="card card-body"><h3>Photos (8 au plus)</h3>
+      {% if shop and shop.images %}<div class="thumbs">{% for k in shop.images %}<label class="thumb"><img src="{{ url_for('public.media', key=k) }}" alt=""><span class="small"><input type="checkbox" name="remove_image" value="{{ k }}"> retirer</span></label>{% endfor %}</div>{% endif %}
+      <input type="file" name="images" multiple accept="image/png,image/jpeg,image/webp"></div>
+  </div>
+</div>
+<button class="btn btn-lg" style="margin-top:1rem">Enregistrer{{ ' et soumettre à la validation' if not shop or shop.status != 'active' }}</button>
+</form>
+{% if shop %}
+<div class="grid g2" style="margin-top:1.5rem;align-items:start">
+  <div class="card card-body"><h3>Annonces publiées dans cette boutique</h3><p class="small">{{ products[0] | length }} véhicule(s) · {{ products[1] | length }} pièce(s)</p></div>
+  {% if shop.status != 'closed' %}<div class="card card-body"><h3>Fermer la boutique</h3><p class="small muted">Les annonces liées sont retirées de cette boutique et les emplacements de forfait libérés.</p>
+    <form method="post" data-confirm="Fermer définitivement cette boutique ?">{{ csrf() }}<input type="hidden" name="action" value="close"><button class="btn btn-sm btn-danger">Fermer la boutique</button></form></div>{% endif %}
+</div>{% endif %}
+{% endblock %}

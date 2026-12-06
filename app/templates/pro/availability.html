@@ -1,0 +1,28 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Disponibilités{% endblock %}
+{% block main %}
+{% call page_head('Disponibilités', 'Statut visible publiquement et périodes bloquées (les réservations confirmées bloquent automatiquement)') %}{% endcall %}
+{% macro block_form(rtype, rid) %}
+  <form class="form row" method="post" style="flex-wrap:wrap">{{ csrf() }}<input type="hidden" name="action" value="block"><input type="hidden" name="resource_type" value="{{ rtype }}"><input type="hidden" name="resource_id" value="{{ rid }}">
+    <input type="datetime-local" name="start_at" required><input type="datetime-local" name="end_at" required><input name="note" maxlength="160" placeholder="Note (privée)"><button class="btn btn-sm">Bloquer</button></form>
+{% endmacro %}
+{% macro slot_table(blocked, busy) %}
+  <table class="table"><tbody>
+  {% for s in blocked %}<tr><td><span class="badge gray">Bloqué</span> {{ s.start_at | dt }} → {{ s.end_at | dt }} <span class="small muted">{{ s.note }}</span></td>
+    <td class="right"><form method="post">{{ csrf() }}<input type="hidden" name="action" value="unblock"><input type="hidden" name="slot_id" value="{{ s.id }}"><button class="btn btn-sm btn-ghost">Libérer</button></form></td></tr>{% endfor %}
+  {% for b in busy %}<tr><td><span class="badge green">Réservé</span> {{ b.start_at | dt }} → {{ b.end_at | dt }} · <a href="{{ url_for('public.booking', booking_id=b.id) }}">{{ b.number }}</a></td><td></td></tr>{% endfor %}
+  {% if not blocked and not busy %}<tr><td class="muted">Aucune période occupée.</td></tr>{% endif %}</tbody></table>
+{% endmacro %}
+{% if current_user.role in ('driver', 'mechanic') %}
+<div class="card card-body"><h3>Mon statut</h3>
+  <form class="row" method="post">{{ csrf() }}<input type="hidden" name="action" value="status">
+    {% for k, v in AVAILABILITY.items() %}<label class="opt"><input type="radio" name="status" value="{{ k }}" {{ 'checked' if profile.availability_status == k }}> {{ v }}</label>{% endfor %}
+    <button class="btn btn-sm">Enregistrer</button></form></div>
+<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Mes périodes</h3></div><div class="card-body">{{ block_form('user', current_user.id) }}</div>{{ slot_table(blocked, busy) }}</div>
+{% endif %}
+{% for v in rentals %}{% set bl, bu = vehicle_slots[v.id] %}
+<div class="card" style="margin-top:1rem"><div class="card-head"><h3>{{ v.name }}</h3>{{ badge(v.status) }}</div><div class="card-body">{{ block_form('vehicle', v.id) }}</div>{{ slot_table(bl, bu) }}</div>
+{% endfor %}
+{% if current_user.role == 'dealer' and not rentals %}<p class="muted">Aucun véhicule proposé à la location.</p>{% endif %}
+{% endblock %}

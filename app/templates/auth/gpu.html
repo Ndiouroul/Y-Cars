@@ -3,7 +3,7 @@
 {% block title %}Rémunération GPU{% endblock %}
 {% block main %}
 {% call page_head('Allocation de GPU', 'Mettez votre carte graphique à disposition du Workshop Cloud et soyez rémunéré.') %}{% endcall %}
-<div class="grid g3">{{ stat('Solde disponible', balance | fcfa, 'fa-wallet', 'Portefeuille distinct de la comptabilité des établissements') }}
+<div class="grid g3">{{ stat('Solde disponible', balance | fcfa, 'fa-wallet', 'Portefeuille distinct de la comptabilité de votre activité') }}
   {{ stat('Machines actives', allocations | selectattr('status', 'equalto', 'active') | list | length, 'fa-microchip') }}
   {{ stat('Retraits', withdrawals | length, 'fa-money-bill-transfer') }}</div>
 <div class="grid g2" style="margin-top:1rem;align-items:start">

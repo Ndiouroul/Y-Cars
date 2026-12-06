@@ -1,0 +1,2292 @@
+# Généré automatiquement — ne pas modifier à la main.
+openapi: "3.0.3"
+info:
+  title: "Y-Motors API"
+  version: "1.0.0"
+  description: "API REST /api/v1 générée depuis la table de routes. Mêmes services, permissions et contrôles d'appartenance que l'interface web. Enveloppe unique {success, code, message, data, error, request_id}. Régénérer : python docs/api/gen_openapi.py (depuis app/)."
+servers:
+  - url: "/api/v1"
+security:
+  - bearerAuth: []
+paths:
+  "/admin/parts":
+    get:
+      tags:
+        - "admin"
+      summary: "admin parts"
+      operationId: "admin_parts_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/admin/reports":
+    get:
+      tags:
+        - "admin"
+      summary: "admin reports"
+      operationId: "admin_reports_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/admin/shops":
+    get:
+      tags:
+        - "admin"
+      summary: "admin shops"
+      operationId: "admin_shops_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/admin/statistics":
+    get:
+      tags:
+        - "admin"
+      summary: "admin statistics"
+      operationId: "admin_statistics_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/admin/users":
+    get:
+      tags:
+        - "admin"
+      summary: "admin users"
+      operationId: "admin_users_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/admin/users/{user_id}/{action}":
+    post:
+      tags:
+        - "admin"
+      summary: "admin user state"
+      operationId: "admin_user_state_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "user_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "action"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/admin/validations":
+    get:
+      tags:
+        - "admin"
+      summary: "admin validations"
+      operationId: "admin_validations_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/admin/validations/{req_id}/review":
+    post:
+      tags:
+        - "admin"
+      summary: "admin validation review"
+      operationId: "admin_validation_review_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "req_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/admin/vehicles":
+    get:
+      tags:
+        - "admin"
+      summary: "admin vehicles"
+      operationId: "admin_vehicles_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/ai/conversations":
+    get:
+      tags:
+        - "ai"
+      summary: "ai conversations"
+      operationId: "ai_conversations_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - "ai"
+      summary: "ai conversations"
+      operationId: "ai_conversations_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/ai/conversations/{conv_id}":
+    get:
+      tags:
+        - "ai"
+      summary: "ai conversation"
+      operationId: "ai_conversation_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "conv_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/ai/conversations/{conv_id}/messages":
+    post:
+      tags:
+        - "ai"
+      summary: "ai message"
+      operationId: "ai_message_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "conv_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/auth/forgot-password":
+    post:
+      tags:
+        - "auth"
+      summary: "forgot password"
+      operationId: "forgot_password_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/auth/login":
+    post:
+      tags:
+        - "auth"
+      summary: "login"
+      operationId: "login_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/auth/logout":
+    post:
+      tags:
+        - "auth"
+      summary: "logout"
+      operationId: "logout_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/auth/me":
+    get:
+      tags:
+        - "auth"
+      summary: "me"
+      operationId: "me_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/auth/refresh":
+    post:
+      tags:
+        - "auth"
+      summary: "refresh"
+      operationId: "refresh_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/auth/register":
+    post:
+      tags:
+        - "auth"
+      summary: "register"
+      operationId: "register_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/auth/resend-verification":
+    post:
+      tags:
+        - "auth"
+      summary: "resend verification"
+      operationId: "resend_verification_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/auth/reset-password":
+    post:
+      tags:
+        - "auth"
+      summary: "reset password"
+      operationId: "reset_password_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/auth/verify-email":
+    post:
+      tags:
+        - "auth"
+      summary: "verify email"
+      operationId: "verify_email_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/availability":
+    get:
+      tags:
+        - "availability"
+      summary: "availability"
+      operationId: "availability_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - "availability"
+      summary: "availability"
+      operationId: "availability_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/availability/{slot_id}":
+    delete:
+      tags:
+        - "availability"
+      summary: "availability slot"
+      operationId: "availability_slot_delete"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "slot_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    put:
+      tags:
+        - "availability"
+      summary: "availability slot"
+      operationId: "availability_slot_put"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "slot_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/bookings":
+    get:
+      tags:
+        - "bookings"
+      summary: "booking list"
+      operationId: "booking_list_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - "bookings"
+      summary: "booking list"
+      operationId: "booking_list_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/bookings/{booking_id}":
+    get:
+      tags:
+        - "bookings"
+      summary: "booking get"
+      operationId: "booking_get_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "booking_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/bookings/{booking_id}/{action}":
+    post:
+      tags:
+        - "bookings"
+      summary: "booking action"
+      operationId: "booking_action_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "booking_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "action"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/conversations":
+    get:
+      tags:
+        - "conversations"
+      summary: "conversations"
+      operationId: "conversations_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - "conversations"
+      summary: "conversations"
+      operationId: "conversations_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/conversations/{conv_id}":
+    get:
+      tags:
+        - "conversations"
+      summary: "conversation"
+      operationId: "conversation_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "conv_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/conversations/{conv_id}/messages":
+    get:
+      tags:
+        - "conversations"
+      summary: "conversation"
+      operationId: "conversation_get_2"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "conv_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    post:
+      tags:
+        - "conversations"
+      summary: "conversation"
+      operationId: "conversation_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "conv_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/experiences/{exp_id}":
+    delete:
+      tags:
+        - "experiences"
+      summary: "experience"
+      operationId: "experience_delete"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "exp_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    put:
+      tags:
+        - "experiences"
+      summary: "experience"
+      operationId: "experience_put"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "exp_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/favorites":
+    get:
+      tags:
+        - "favorites"
+      summary: "favorites"
+      operationId: "favorites_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - "favorites"
+      summary: "favorites"
+      operationId: "favorites_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/gpu/contributions":
+    post:
+      tags:
+        - "gpu"
+      summary: "gpu contribution"
+      operationId: "gpu_contribution_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - serviceToken: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/health":
+    get:
+      tags:
+        - "health"
+      summary: "health"
+      operationId: "health_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+  "/local/snapshot":
+    get:
+      tags:
+        - "local"
+      summary: "local snapshot"
+      operationId: "local_snapshot_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - deviceToken: []
+  "/local/sync":
+    post:
+      tags:
+        - "local"
+      summary: "local sync"
+      operationId: "local_sync_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - deviceToken: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/messages/{message_id}/read":
+    post:
+      tags:
+        - "messages"
+      summary: "message read"
+      operationId: "message_read_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "message_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/metrics":
+    get:
+      tags:
+        - "metrics"
+      summary: "metrics"
+      operationId: "metrics_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - serviceToken: []
+  "/notifications":
+    get:
+      tags:
+        - "notifications"
+      summary: "notifications"
+      operationId: "notifications_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/notifications/{notif_id}/read":
+    post:
+      tags:
+        - "notifications"
+      summary: "notification read"
+      operationId: "notification_read_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "notif_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/notifications/read-all":
+    post:
+      tags:
+        - "notifications"
+      summary: "notifications read all"
+      operationId: "notifications_read_all_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/parts":
+    get:
+      tags:
+        - "parts"
+      summary: "part list"
+      operationId: "part_list_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+    post:
+      tags:
+        - "parts"
+      summary: "part list"
+      operationId: "part_list_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/parts/{part_id}":
+    delete:
+      tags:
+        - "parts"
+      summary: "part"
+      operationId: "part_delete"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "part_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    get:
+      tags:
+        - "parts"
+      summary: "part"
+      operationId: "part_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "part_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security:
+        - {}
+        - bearerAuth: []
+    put:
+      tags:
+        - "parts"
+      summary: "part"
+      operationId: "part_put"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "part_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/parts/{part_id}/compatibilities":
+    post:
+      tags:
+        - "parts"
+      summary: "part compat"
+      operationId: "part_compat_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "part_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/parts/{part_id}/images":
+    post:
+      tags:
+        - "parts"
+      summary: "part images"
+      operationId: "part_images_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "part_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+          multipart/form-data:
+            schema:
+              type: "object"
+  "/parts/{part_id}/shops":
+    post:
+      tags:
+        - "parts"
+      summary: "part shops"
+      operationId: "part_shops_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "part_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/profiles/{username}":
+    get:
+      tags:
+        - "profiles"
+      summary: "profile public"
+      operationId: "profile_public_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "username"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security:
+        - {}
+        - bearerAuth: []
+  "/profiles/me":
+    get:
+      tags:
+        - "profiles"
+      summary: "profile me"
+      operationId: "profile_me_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    put:
+      tags:
+        - "profiles"
+      summary: "profile me"
+      operationId: "profile_me_put"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/profiles/me/experiences":
+    get:
+      tags:
+        - "profiles"
+      summary: "experiences"
+      operationId: "experiences_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - "profiles"
+      summary: "experiences"
+      operationId: "experiences_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/profiles/me/trainings":
+    get:
+      tags:
+        - "profiles"
+      summary: "trainings"
+      operationId: "trainings_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - "profiles"
+      summary: "trainings"
+      operationId: "trainings_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/quotes":
+    get:
+      tags:
+        - "quotes"
+      summary: "quote list"
+      operationId: "quote_list_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - "quotes"
+      summary: "quote list"
+      operationId: "quote_list_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/quotes/{quote_id}":
+    get:
+      tags:
+        - "quotes"
+      summary: "quote get"
+      operationId: "quote_get_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "quote_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/quotes/{quote_id}/{action}":
+    post:
+      tags:
+        - "quotes"
+      summary: "quote action"
+      operationId: "quote_action_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "quote_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "action"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/referentials/{kind}":
+    get:
+      tags:
+        - "referentials"
+      summary: "referential"
+      operationId: "referential_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "kind"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security:
+        - {}
+        - bearerAuth: []
+  "/reports":
+    post:
+      tags:
+        - "reports"
+      summary: "report create"
+      operationId: "report_create_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/requests":
+    get:
+      tags:
+        - "requests"
+      summary: "request list"
+      operationId: "request_list_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - "requests"
+      summary: "request list"
+      operationId: "request_list_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/requests/{request_id}":
+    get:
+      tags:
+        - "requests"
+      summary: "request get"
+      operationId: "request_get_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "request_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/requests/{request_id}/{action}":
+    post:
+      tags:
+        - "requests"
+      summary: "request action"
+      operationId: "request_action_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "request_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "action"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/requests/{request_id}/responses":
+    post:
+      tags:
+        - "requests"
+      summary: "request respond"
+      operationId: "request_respond_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "request_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/requests/received":
+    get:
+      tags:
+        - "requests"
+      summary: "request received"
+      operationId: "request_received_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/reviews":
+    post:
+      tags:
+        - "reviews"
+      summary: "review create"
+      operationId: "review_create_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/search/{domain}":
+    get:
+      tags:
+        - "search"
+      summary: "search domain"
+      operationId: "search_domain_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "domain"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security:
+        - {}
+        - bearerAuth: []
+  "/shops":
+    get:
+      tags:
+        - "shops"
+      summary: "shop list"
+      operationId: "shop_list_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+    post:
+      tags:
+        - "shops"
+      summary: "shop list"
+      operationId: "shop_list_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/shops/{shop_id}":
+    delete:
+      tags:
+        - "shops"
+      summary: "shop"
+      operationId: "shop_delete"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "shop_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    get:
+      tags:
+        - "shops"
+      summary: "shop"
+      operationId: "shop_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "shop_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security:
+        - {}
+        - bearerAuth: []
+    put:
+      tags:
+        - "shops"
+      summary: "shop"
+      operationId: "shop_put"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "shop_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/shops/{shop_id}/products":
+    get:
+      tags:
+        - "shops"
+      summary: "shop products"
+      operationId: "shop_products_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "shop_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security:
+        - {}
+        - bearerAuth: []
+  "/subscriptions":
+    post:
+      tags:
+        - "subscriptions"
+      summary: "subscription change"
+      operationId: "subscription_change_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/subscriptions/{sub_id}/payments":
+    get:
+      tags:
+        - "subscriptions"
+      summary: "subscription payments"
+      operationId: "subscription_payments_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "sub_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    post:
+      tags:
+        - "subscriptions"
+      summary: "subscription payments"
+      operationId: "subscription_payments_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "sub_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/subscriptions/{sub_id}/renew":
+    post:
+      tags:
+        - "subscriptions"
+      summary: "subscription renew"
+      operationId: "subscription_renew_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "sub_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/subscriptions/{sub_id}/usage":
+    get:
+      tags:
+        - "subscriptions"
+      summary: "subscription usage"
+      operationId: "subscription_usage_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "sub_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/subscriptions/me":
+    get:
+      tags:
+        - "subscriptions"
+      summary: "subscription me"
+      operationId: "subscription_me_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+  "/subscriptions/plans":
+    get:
+      tags:
+        - "subscriptions"
+      summary: "plans"
+      operationId: "plans_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+  "/trainings/{trn_id}":
+    delete:
+      tags:
+        - "trainings"
+      summary: "training"
+      operationId: "training_delete"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "trn_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    put:
+      tags:
+        - "trainings"
+      summary: "training"
+      operationId: "training_put"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "trn_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/users/{username}/reviews":
+    get:
+      tags:
+        - "users"
+      summary: "user reviews"
+      operationId: "user_reviews_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "username"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security:
+        - {}
+        - bearerAuth: []
+  "/vehicles":
+    get:
+      tags:
+        - "vehicles"
+      summary: "vehicle list"
+      operationId: "vehicle_list_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - {}
+        - bearerAuth: []
+    post:
+      tags:
+        - "vehicles"
+      summary: "vehicle list"
+      operationId: "vehicle_list_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+  "/vehicles/{vehicle_id}":
+    delete:
+      tags:
+        - "vehicles"
+      summary: "vehicle"
+      operationId: "vehicle_delete"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "vehicle_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+    get:
+      tags:
+        - "vehicles"
+      summary: "vehicle"
+      operationId: "vehicle_get"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "vehicle_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security:
+        - {}
+        - bearerAuth: []
+    put:
+      tags:
+        - "vehicles"
+      summary: "vehicle"
+      operationId: "vehicle_put"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "vehicle_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/vehicles/{vehicle_id}/images":
+    post:
+      tags:
+        - "vehicles"
+      summary: "vehicle images"
+      operationId: "vehicle_images_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "vehicle_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+          multipart/form-data:
+            schema:
+              type: "object"
+  "/vehicles/{vehicle_id}/sections/{section}":
+    post:
+      tags:
+        - "vehicles"
+      summary: "vehicle section"
+      operationId: "vehicle_section_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "vehicle_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "section"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/vehicles/{vehicle_id}/shops":
+    post:
+      tags:
+        - "vehicles"
+      summary: "vehicle shops"
+      operationId: "vehicle_shops_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "vehicle_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/vehicles/{vehicle_id}/shops/{shop_id}":
+    delete:
+      tags:
+        - "vehicles"
+      summary: "vehicle shop remove"
+      operationId: "vehicle_shop_remove_delete"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "vehicle_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "shop_id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+  "/webhooks/payments/{provider}":
+    post:
+      tags:
+        - "webhooks"
+      summary: "payment webhook"
+      operationId: "payment_webhook_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      parameters:
+        - name: "provider"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+      security:
+        - hmacSignature: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+  "/ygpu/callback":
+    post:
+      tags:
+        - "ygpu"
+      summary: "ygpu callback"
+      operationId: "ygpu_callback_post"
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "4XX":
+          $ref: "#/components/responses/Error"
+      security:
+        - hmacSignature: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: true
+      parameters:
+        - name: "Idempotency-Key"
+          in: "header"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 80
+components:
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      description: "Jeton « ymt_… » obtenu par POST /auth/login (stocké haché, révocable)."
+    deviceToken:
+      type: "http"
+      scheme: "bearer"
+      description: "Jeton d'appareil local (gestion hors ligne), affiché une seule fois."
+    serviceToken:
+      type: "http"
+      scheme: "bearer"
+      description: "YMOTORS_SERVICE_TOKEN (Workshop Cloud / GPUServeur, Prometheus)."
+    hmacSignature:
+      type: "apiKey"
+      in: "header"
+      name: "X-Signature"
+      description: "HMAC-SHA256 ; rappels Y-GPU : signature de « timestamp.corps » (X-Timestamp, fenêtre 300 s)."
+  schemas:
+    Envelope:
+      type: "object"
+      properties:
+        success:
+          type: "boolean"
+        code:
+          type: "string"
+        message:
+          type: "string"
+        data: {}
+        error:
+          type: "object"
+          nullable: true
+        request_id:
+          type: "string"
+  responses:
+    Envelope:
+      description: "Succès"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+    Error:
+      description: "Erreur métier, authentification, droits, conflit ou limite de débit"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"

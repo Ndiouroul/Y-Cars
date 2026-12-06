@@ -4,6 +4,8 @@
 <div style="font-size:2.6rem;color:var(--red)"><i class="fa-solid fa-link-slash"></i></div>
 <h1>Lien invalide</h1>
 <p class="muted">{{ message }}</p>
-<p class="muted small">Pour un lien d'activation, demandez à l'agent ou au responsable qui a créé votre compte de vous en renvoyer un.</p>
+{% if resend %}<p class="muted small">Vous pouvez demander un nouveau lien de vérification.</p>
+<div class="row" style="margin-bottom:1rem"><a class="btn" href="{{ url_for('auth.resend') }}">Renvoyer un lien</a></div>
+{% else %}<p class="muted small">Pour un lien d'activation d'un compte d'équipe, demandez à l'administration de vous en renvoyer un.</p>{% endif %}
 <div class="row"><a class="btn btn-outline" href="{{ url_for('auth.forgot') }}">Mot de passe oublié</a><a class="btn" href="{{ url_for('auth.login') }}">Connexion</a></div>
 {% endblock %}

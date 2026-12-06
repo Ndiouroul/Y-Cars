@@ -7,26 +7,29 @@
   <button class="btn btn-sm">Afficher</button>
 </form>
 {% endmacro %}
-{% macro overview(data) %}
+{% macro overview(data, platform=False) %}
 <div class="grid g4">
-  {{ stat('Produits', data.revenue | fcfa, 'fa-arrow-trend-up', 'Ventes ' ~ (data.sales_revenue | fcfa) ~ ' · B2B ' ~ (data.b2b_revenue | fcfa)) }}
-  {{ stat('Coûts directs', data.direct_costs | fcfa, 'fa-cart-flatbed', 'Achats ' ~ (data.purchases | fcfa)) }}
-  {{ stat('Charges', data.expenses | fcfa, 'fa-file-invoice') }}
-  {{ stat('Résultat', data.net_result | fcfa, 'fa-scale-balanced', 'Remboursements ' ~ (data.refunds | fcfa)) }}
+  {% if platform %}
+  {{ stat('Produits', data.revenue | fcfa, 'fa-arrow-trend-up', 'Frais de publication ' ~ (data.publication_revenue | fcfa)) }}
+  {{ stat('Frais annulés', data.waived | fcfa, 'fa-ban') }}
+  {{ stat('Rémunérations GPU', data.gpu_rewards | fcfa, 'fa-microchip') }}
+  {% else %}
+  {{ stat('Produits', data.revenue | fcfa, 'fa-arrow-trend-up', 'Véhicules ' ~ (data.vehicle_sales | fcfa) ~ ' · Pièces ' ~ (data.part_sales | fcfa) ~ ' · Prestations ' ~ (data.services | fcfa)) }}
+  {{ stat('Achats', data.direct_costs | fcfa, 'fa-cart-flatbed', 'Marchandises ' ~ (data.purchases | fcfa)) }}
+  {{ stat('Charges', data.expenses | fcfa, 'fa-file-invoice', 'dont frais Y-Motors ' ~ (data.publication_fees | fcfa)) }}
+  {% endif %}
+  {{ stat('Résultat', data.net_result | fcfa, 'fa-scale-balanced') }}
 </div>
 <div class="grid g3" style="margin-top:1rem;align-items:start">
   <div class="card"><div class="card-head"><h3>Trésorerie</h3></div><div class="card-body"><dl class="kv">
     {% for code, v in data.treasury.items() if v[1] != '0' %}<dt>{{ v[0] }}</dt><dd class="right">{{ v[1] | fcfa }}</dd>{% endfor %}
     <dt><strong>Total</strong></dt><dd class="right"><strong>{{ data.treasury_total | fcfa }}</strong></dd></dl></div></div>
-  <div class="card"><div class="card-head"><h3>Sommes dues à d'autres acteurs</h3></div><div class="card-body"><dl class="kv">
-    <dt>Frais de livraison (Y-Transit)</dt><dd class="right">{{ data.delivery_fees_due | fcfa }}</dd>
-    <dt>Frais de service (Y-Motors)</dt><dd class="right">{{ data.service_fees_due | fcfa }}</dd>
-    {% for code, v in data.payables.items() if v[1] != '0' and code not in ('4672', '4673') %}<dt>{{ v[0] }}</dt><dd class="right">{{ v[1] | fcfa }}</dd>{% endfor %}</dl>
-    <p class="small muted">Jamais comptabilisées comme revenu de l'établissement.</p></div></div>
   <div class="card"><div class="card-head"><h3>Créances</h3></div><div class="card-body"><dl class="kv">
-    <dt>Clients (commandes)</dt><dd class="right">{{ data.customer_balance | fcfa }}</dd>
-    <dt>Collecté par Y-Transit à reverser</dt><dd class="right">{{ data.cod_receivable | fcfa }}</dd>
-    {% for code, v in data.receivables.items() if v[1] != '0' and code not in ('4111', '4117') %}<dt>{{ v[0] }}</dt><dd class="right">{{ v[1] | fcfa }}</dd>{% endfor %}</dl></div></div>
+    {% if platform %}<dt>Frais de publication à recevoir</dt><dd class="right">{{ data.publication_receivable | fcfa }}</dd>
+    {% else %}<dt>Clients</dt><dd class="right">{{ data.customer_balance | fcfa }}</dd>{% endif %}</dl></div></div>
+  <div class="card"><div class="card-head"><h3>Dettes</h3></div><div class="card-body"><dl class="kv">
+    {% if platform %}<dt>Rémunérations GPU dues</dt><dd class="right">{{ data.gpu_wallets | fcfa }}</dd>
+    {% else %}<dt>Fournisseurs</dt><dd class="right">{{ data.supplier_balance | fcfa }}</dd>{% endif %}</dl></div></div>
 </div>
 {% set mx = (data.days | map(attribute=1) | map('float') | max) if data.days else 0 %}
 <div class="card card-body" style="margin-top:1rem"><h3>Produits par jour</h3>

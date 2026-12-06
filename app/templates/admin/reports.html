@@ -1,0 +1,15 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge, empty %}
+{% block title %}Signalements{% endblock %}
+{% block main %}
+{% call page_head('Signalements', 'Annonces, boutiques, profils, messages, évaluations et comportements') %}{% endcall %}
+<div class="chips" style="margin-bottom:1rem">{% for k, v in [('', 'Tous'), ('open', 'Ouverts'), ('in_review', 'En traitement'), ('resolved', 'Résolus'), ('rejected', 'Rejetés')] %}<a class="chip {{ 'active' if status == k }}" href="{{ url_for('admin.reports', statut=k) }}">{{ v }}</a>{% endfor %}</div>
+{% if rows %}<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Cible</th><th>Motif</th><th>Auteur</th><th>Statut</th><th>Traitement</th></tr></thead><tbody>
+{% for r in rows %}{% set link = {'vehicle': '/vehicules/', 'part': '/pieces/'}.get(r.target_type) %}<tr>
+  <td><span class="badge gray">{{ targets.get(r.target_type, r.target_type) }}</span> {% if link %}<a class="mono small" href="{{ link ~ r.target_id }}">{{ r.target_id }}</a>{% else %}<span class="mono small">{{ r.target_id }}</span>{% endif %}<div class="small muted">{{ r.created_at | dt }}</div></td>
+  <td>{{ reasons.get(r.reason, r.reason) }}<div class="small">{{ r.description }}</div></td><td>{{ reporters[r.reporter_id].display_name if r.reporter_id in reporters }}</td><td>{{ badge(r.status) }}{% if r.resolution %}<div class="small muted">{{ r.resolution }}</div>{% endif %}</td>
+  <td>{% if r.status in ('open', 'in_review') %}<form class="form" method="post">{{ csrf() }}<input type="hidden" name="report_id" value="{{ r.id }}"><input name="resolution" maxlength="2000" placeholder="Décision / suite donnée">
+    <div class="row">{% if r.status == 'open' %}<button class="btn btn-sm btn-outline" name="status" value="in_review">Prendre en charge</button>{% endif %}<button class="btn btn-sm" name="status" value="resolved">Résolu</button><button class="btn btn-sm btn-ghost" name="status" value="rejected">Rejeter</button></div></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
+<p class="small muted">Pour suspendre l'élément visé, utilisez les écrans Annonces, Boutiques, Comptes ou Évaluations.</p>
+{% else %}{{ empty('fa-flag', 'Aucun signalement.') }}{% endif %}
+{% endblock %}

@@ -5,75 +5,77 @@
   {%- set ep = request.endpoint or '' -%}
   <a href="{{ url_for(endpoint, **args) }}" class="{{ 'active' if ep == endpoint or (match and ep.startswith(match)) }}"><i class="fa-solid {{ icon }}"></i>{{ label }}</a>
 {%- endmacro %}
+{% set u = current_user %}
 <div class="dash">
   <aside class="sidebar" aria-label="Navigation de l'espace">
-    {% if est %}
-    <div class="side-shop" style="--c:{{ est.accent or '#e8590c' }}"><span class="sw">{{ est.name | initials }}</span>
-      <span><strong style="display:block;color:var(--ink);line-height:1.2">{{ est.name }}</strong>
-      <small class="muted">{{ current_user.display_name }}</small></span></div>
-    {% set a = {'est_id': est.id} %}
-    <nav class="side-nav">
-      <div class="side-title">Postes</div>
-      {{ nav('pro.dashboard', 'fa-gauge-high', 'Tableau de bord', args=a) }}
-      {% if 'orders.check' in perms %}{{ nav('pro.cashier', 'fa-cash-register', 'Caisse', args=a) }}{% endif %}
-      {% if 'kitchen.prepare' in perms %}{{ nav('pro.kitchen', 'fa-fire-burner', 'Cuisine', args=a) }}{% endif %}
-      {% if 'service.serve' in perms %}{{ nav('pro.service', 'fa-bell-concierge', 'Service', args=a) }}{% endif %}
-      {% if 'pickup.handoff' in perms %}{{ nav('pro.pickup', 'fa-bag-shopping', 'Retrait', args=a) }}{% endif %}
-      {% if 'transit.supervise' in perms %}{{ nav('pro.deliveries', 'fa-motorcycle', 'Livraisons', args=a) }}{% endif %}
-      {% if 'orders.view' in perms %}{{ nav('pro.orders_list', 'fa-receipt', 'Commandes', 'pro.order', args=a) }}{% endif %}
-      <div class="side-title">Offre</div>
-      {% if 'catalog.manage' in perms or 'availability.update' in perms %}{{ nav('pro.catalog_page', 'fa-utensils', 'Carte & disponibilités', 'pro.item', args=a) }}{% endif %}
-      {% if 'catalog.manage' in perms %}{{ nav('pro.menus', 'fa-calendar-day', 'Menus du jour', 'pro.menu', args=a) }}{% endif %}
-      {% if 'establishment.manage' in perms %}{{ nav('pro.settings', 'fa-store', 'Établissement', args=a) }}{% endif %}
-      <div class="side-title">Gestion</div>
-      {% if 'stock.manage' in perms %}{{ nav('pro.stock', 'fa-boxes-stacked', 'Stocks', 'pro.inventory', args=a) }}{% endif %}
-      {% if 'purchases.manage' in perms or 'establishment.manage' in perms %}{{ nav('pro.purchases', 'fa-cart-flatbed', 'Achats & dépenses', args=a) }}{% endif %}
-      {% if 'purchases.manage' in perms %}{{ nav('pro.supply_list', 'fa-truck-ramp-box', 'Approvisionnement', 'pro.supply', args=a) }}{% endif %}
-      {% if 'reports.view' in perms %}{{ nav('pro.accounting', 'fa-book', 'Comptabilité', args=a) }}{{ nav('pro.statistics', 'fa-chart-line', 'Statistiques', args=a) }}{% endif %}
-      {% if 'staff.manage' in perms %}{{ nav('pro.team', 'fa-people-group', 'Équipe & postes', args=a) }}{% endif %}
-      {{ nav('pro.devices', 'fa-tablet-screen-button', 'Appareils hors ligne', args=a) }}
-    </nav>
-    <nav class="side-nav"><a href="{{ url_for('pro.home') }}"><i class="fa-solid fa-arrow-left"></i>Mes établissements</a></nav>
-    {% elif ep.startswith('admin.') %}
-    <div class="side-shop" style="--c:#7c3aed"><span class="sw">{{ current_user.display_name | initials }}</span>
-      <span><strong style="display:block;color:var(--ink);line-height:1.2">{{ current_user.display_name }}</strong>
-      <small class="muted">{% for r in user_roles %}{{ ROLES[r] }}{{ ', ' if not loop.last }}{% endfor %}</small></span></div>
+    <div class="side-shop" style="--c:{{ '#7c3aed' if ep.startswith('admin.') else '#1d5bd6' }}"><span class="sw">{{ u.display_name | initials }}</span>
+      <span><strong style="display:block;color:var(--ink);line-height:1.2">{{ u.display_name }}</strong>
+      <small class="muted">{% if ep.startswith('admin.') %}{% for r in user_roles %}{{ ROLES[r] }}{{ ', ' if not loop.last }}{% endfor %}{% else %}{{ ACCOUNT_ROLES.get(u.role, '') }}{% endif %}</small></span></div>
+    {% if ep.startswith('admin.') %}
     <nav class="side-nav">
       <div class="side-title">Plateforme</div>
       {{ nav('admin.home', 'fa-gauge-high', 'Vue d\'ensemble') }}
-      {% if has_any('admin', 'moderator') %}{{ nav('admin.qualification', 'fa-id-badge', 'Qualification') }}
-      {{ nav('admin.validations', 'fa-wand-magic-sparkles', 'Validations IA') }}
-      {{ nav('admin.ratings', 'fa-star', 'Avis') }}{% endif %}
-      {{ nav('admin.establishments', 'fa-store', 'Établissements') }}
-      {% if has_any('admin', 'support', 'moderator') %}{{ nav('admin.orders_page', 'fa-receipt', 'Commandes', 'admin.order') }}{% endif %}
-      {% if has_any('admin', 'support') %}{{ nav('admin.transit_page', 'fa-motorcycle', 'Missions Y-Transit') }}{% endif %}
+      {% if has_any('admin', 'moderator') %}
+      {{ nav('admin.validations', 'fa-wand-magic-sparkles', 'Validations Y-GPU', 'admin.validation') }}
+      {{ nav('admin.reports', 'fa-flag', 'Signalements') }}
+      {{ nav('admin.verifications', 'fa-id-card', 'Vérifications') }}
+      {{ nav('admin.reviews', 'fa-star', 'Évaluations') }}{% endif %}
+      {% if has_any('admin', 'moderator', 'support') %}
+      {{ nav('admin.listings', 'fa-car-side', 'Annonces') }}
+      {{ nav('admin.shop_list', 'fa-store', 'Boutiques') }}
+      {{ nav('admin.users', 'fa-users', 'Comptes') }}{% endif %}
       {% if has_any('admin', 'accountant') %}
       <div class="side-title">Finances</div>
-      {{ nav('admin.payments_page', 'fa-money-bill-wave', 'Paiements & retraits GPU') }}
+      {{ nav('admin.payments_page', 'fa-money-bill-wave', 'Paiements, frais, GPU') }}
       {{ nav('admin.accounting', 'fa-book', 'Comptabilité') }}{% endif %}
-      <div class="side-title">Administration</div>
-      {% if has_any('admin', 'moderator') %}{{ nav('admin.referentials_page', 'fa-list', 'Référentiels & packages') }}{% endif %}
+      <div class="side-title">Configuration</div>
+      {% if has_any('admin', 'moderator') %}{{ nav('admin.referentials_page', 'fa-list', 'Référentiels & forfaits') }}{% endif %}
       {{ nav('admin.settings_page', 'fa-sliders', 'Paramètres versionnés') }}
       {% if has_any('admin') %}{{ nav('admin.team', 'fa-user-shield', 'Équipe & rôles') }}{% endif %}
-      {% if has_any('admin', 'support') %}{{ nav('admin.users', 'fa-users', 'Comptes') }}{{ nav('admin.observability', 'fa-heart-pulse', 'Observabilité') }}{% endif %}
+      {% if has_any('admin', 'support') %}{{ nav('admin.observability', 'fa-heart-pulse', 'Observabilité') }}{% endif %}
       {% if has_any('admin', 'accountant') %}{{ nav('admin.audit_log', 'fa-list-check', 'Journal d\'audit') }}{% endif %}
     </nav>
-    {% else %}
-    <div class="side-shop" style="--c:#e8590c"><span class="sw">{{ current_user.display_name | initials }}</span>
-      <span><strong style="display:block;color:var(--ink);line-height:1.2">{{ current_user.display_name }}</strong>
-      <small class="muted">Espace professionnel</small></span></div>
+    {% elif u.is_pro and u.state == 'active' %}
     <nav class="side-nav">
-      <div class="side-title">Professionnel</div>
-      {{ nav('pro.home', 'fa-store', 'Mes établissements', 'pro.account') }}
-      {{ nav('pro.consolidated', 'fa-layer-group', 'Vue consolidée') }}
-      {% for e in my_establishments[:8] %}<a href="{{ url_for('pro.dashboard', est_id=e.id) }}"><i class="fa-solid fa-utensils"></i>{{ e.name }}</a>{% endfor %}
+      <div class="side-title">Activité</div>
+      {{ nav('pro.dashboard', 'fa-gauge-high', 'Vue générale') }}
+      {% if u.role in ('dealer', 'parts_seller') %}{{ nav('pro.shop_list', 'fa-store', 'Boutiques', 'pro.shop_') }}{% endif %}
+      {% if u.role == 'dealer' %}{{ nav('pro.vehicle_list', 'fa-car-side', 'Véhicules', 'pro.vehicle_') }}{% endif %}
+      {% if u.role == 'parts_seller' %}{{ nav('pro.part_list', 'fa-gears', 'Pièces détachées', 'pro.part_') }}
+      {{ nav('pro.stock', 'fa-boxes-stacked', 'Stocks par boutique') }}{% endif %}
+      {% if u.role != 'parts_seller' %}{{ nav('pro.availability', 'fa-calendar-check', 'Disponibilités') }}{% endif %}
+      {{ nav('pro.request_list', 'fa-bullhorn', 'Demandes reçues', 'pro.request_') }}
+      {{ nav('public.my_bookings', 'fa-calendar-days', 'Réservations', 'public.booking') }}
+      {{ nav('public.quotes', 'fa-file-signature', 'Devis', 'public.quote') }}
+      <a href="{{ url_for('public.inbox') }}" class="{{ 'active' if ep in ('public.inbox', 'public.conversation') }}"><i class="fa-regular fa-comments"></i>Messages{% if unread_messages %} <span class="badge red" style="margin-left:auto">{{ unread_messages }}</span>{% endif %}</a>
+      <div class="side-title">Gestion</div>
+      {% if u.role in ('dealer', 'parts_seller') %}{{ nav('pro.plan', 'fa-crown', 'Forfait & paiements') }}{% endif %}
+      {{ nav('pro.accounting', 'fa-book', 'Comptabilité') }}
+      {{ nav('pro.statistics', 'fa-chart-line', 'Statistiques') }}
+      {{ nav('pro.reviews', 'fa-star', 'Évaluations reçues') }}
+      {{ nav('pro.devices', 'fa-tablet-screen-button', 'Appareils hors ligne') }}
+      {% if u.profile and u.profile.public %}<a href="{{ url_for('public.pro_profile', username=u.pseudo) }}"><i class="fa-solid fa-arrow-up-right-from-square"></i>Mon profil public</a>{% endif %}
+    </nav>
+    {% else %}
+    <nav class="side-nav">
+      <div class="side-title">Mon espace</div>
+      {{ nav('public.my_requests', 'fa-bullhorn', 'Mes demandes', 'public.request') }}
+      {{ nav('public.my_bookings', 'fa-calendar-days', 'Réservations', 'public.booking') }}
+      {{ nav('public.quotes', 'fa-file-signature', 'Devis reçus', 'public.quote') }}
+      {{ nav('public.favorites', 'fa-heart', 'Favoris') }}
+      {{ nav('public.to_review', 'fa-star', 'À évaluer') }}
+      <a href="{{ url_for('public.inbox') }}" class="{{ 'active' if ep in ('public.inbox', 'public.conversation') }}"><i class="fa-regular fa-comments"></i>Messages{% if unread_messages %} <span class="badge red" style="margin-left:auto">{{ unread_messages }}</span>{% endif %}</a>
     </nav>
     {% endif %}
     <nav class="side-nav">
       <div class="side-title">Compte</div>
+      {{ nav('auth.profile', 'fa-id-badge', 'Profil') }}
+      {% if u.role in ('dealer', 'driver', 'mechanic') %}{{ nav('auth.cv', 'fa-briefcase', 'Expériences & formations') }}{% endif %}
+      {% if u.is_pro %}{{ nav('auth.verifications', 'fa-shield-halved', 'Vérifications') }}{% endif %}
       {{ nav('auth.gpu', 'fa-microchip', 'Rémunération GPU') }}
-      {{ nav('auth.security', 'fa-lock', 'Sécurité & appareils') }}
+      {{ nav('auth.security', 'fa-lock', 'Sécurité & données') }}
       <a href="{{ url_for('auth.notifications') }}" class="{{ 'active' if ep == 'auth.notifications' }}"><i class="fa-regular fa-bell"></i>Notifications{% if unread_notifications %} <span class="badge red" style="margin-left:auto">{{ unread_notifications }}</span>{% endif %}</a>
+      {% if is_staff and not ep.startswith('admin.') %}<a href="{{ url_for('admin.home') }}"><i class="fa-solid fa-user-shield"></i>Administration</a>{% endif %}
     </nav>
   </aside>
   <main class="main">

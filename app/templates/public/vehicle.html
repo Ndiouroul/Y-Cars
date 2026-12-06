@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, badge, gallery, contact_form, report_form, favorite_button, stars, idem %}
+{% block title %}{{ pub.brand }} {{ pub.model }}{% endblock %}
+{% block content %}
+<div class="container" style="padding:1.5rem 0 3rem">
+  <nav class="crumbs small muted"><a href="{{ url_for('public.results', domain='rent' if pub.commercial_mode == 'rent' else 'buy') }}">{{ cat.name if cat else 'Véhicules' }}</a> › {{ pub.brand }} {{ pub.model }}</nav>
+  <div class="detail-layout">
+    <div>
+      {{ gallery(pub.images) }}
+      <div class="card card-body" style="margin-top:1rem">
+        <h1 style="margin-bottom:.2rem">{{ pub.brand }} {{ pub.model }} <span class="muted" style="font-weight:500">{{ pub.version_name }}</span></h1>
+        <div class="row" style="gap:.4rem;flex-wrap:wrap">{{ badge(v.status) }}<span class="badge gray">{{ cat.name if cat }}</span>{% if pub.manufacture_year %}<span class="badge gray">{{ pub.manufacture_year }}</span>{% endif %}
+          {% if pub.mileage %}<span class="badge gray">{{ pub.mileage | km }}</span>{% endif %}{% if pub.operating_hours %}<span class="badge gray">{{ pub.operating_hours }} h</span>{% endif %}</div>
+        <div class="price-line">
+          {% if pub.commercial_mode in ('sale', 'both') %}<div><span class="muted small">Prix de vente</span><strong>{{ pub.sale_price | fcfa }}</strong></div>{% endif %}
+          {% if pub.commercial_mode in ('rent', 'both') %}<div><span class="muted small">Location</span><strong>{{ pub.rental_price | fcfa }}</strong> <span class="muted">/ jour</span>{% if pub.rental_min_days and pub.rental_min_days > 1 %}<div class="small muted">{{ pub.rental_min_days }} jours minimum</div>{% endif %}</div>{% endif %}
+        </div>
+        <h3>Description</h3><p>{{ pub.description | nl2br }}</p>
+        <div class="grid g2" style="align-items:start">
+          <div><h3>Caractéristiques</h3><dl class="kv">
+            {% if pub.color %}<dt>Couleur</dt><dd>{{ pub.color }}</dd>{% endif %}{% if pub.body_type %}<dt>Carrosserie</dt><dd>{{ pub.body_type }}</dd>{% endif %}
+            {% if pub.doors %}<dt>Portes</dt><dd>{{ pub.doors }}</dd>{% endif %}{% if pub.seats %}<dt>Places</dt><dd>{{ pub.seats }}</dd>{% endif %}
+            {% if pub.registration_year %}<dt>Mise en circulation</dt><dd>{{ pub.registration_year }}</dd>{% endif %}
+            {% for label, value in tech %}<dt>{{ label }}</dt><dd>{{ 'Oui' if value is sameas true else 'Non' if value is sameas false else value }}</dd>{% endfor %}</dl></div>
+          <div><h3>État</h3><dl class="kv">{% for label, value in cond %}<dt>{{ label }}</dt><dd>{{ 'Oui' if value is sameas true else 'Non' if value is sameas false else value }}</dd>{% endfor %}</dl></div>
+        </div>
+        {% if pub.rental_conditions and pub.commercial_mode in ('rent', 'both') %}<h3>Conditions de location</h3><p class="small">{{ pub.rental_conditions | nl2br }}</p>{% endif %}
+      </div>
+      {% if history %}<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Historique du véhicule</h3></div>
+        <ul class="timeline" style="padding:0 1rem">{% for h in history %}<li><div><strong>{{ history_kinds[h.kind] }}</strong> · {{ h.event_date.strftime('%d/%m/%Y') }}{% if h.mileage %} · {{ h.mileage | km }}{% endif %}
+          {% if h.source == 'verified' %}<span class="badge green">vérifié</span>{% else %}<span class="badge gray">déclaratif</span>{% endif %}<div class="small">{{ h.description }}</div></div></li>{% endfor %}</ul></div>{% endif %}
+      {% if calendar %}<div class="card card-body" style="margin-top:1rem"><h3>Disponibilités (30 jours)</h3>
+        <div class="cal">{% for d, taken in calendar %}<span class="{{ 'taken' if taken else 'free' }}" title="{{ d.strftime('%d/%m') }}">{{ d.day }}</span>{% endfor %}</div>
+        <p class="small muted">Les jours grisés sont réservés ou bloqués.</p></div>{% endif %}
+    </div>
+    <aside class="stack">
+      <div class="card card-body">
+        <div class="row between"><strong>{{ seller.profile.business_name if seller.profile and seller.profile.business_name else seller.display_name }}</strong>
+          {% if rating.count %}<span class="small">{{ stars(rating.avg) }} {{ rating.avg }} ({{ rating.count }})</span>{% endif %}</div>
+        {% for l in shop_links %}<div class="small" style="margin-top:.5rem"><i class="fa-solid fa-store muted"></i> <a href="{{ url_for('public.shop', slug=l.shop.slug) }}">{{ l.shop.name }}</a>{% if l.shop.verified_at %} <span class="badge green">vérifiée</span>{% endif %}
+          <div class="muted">{{ l.shop.address }}, {{ l.shop.city }} · <a href="{{ map_link(l.shop.lat, l.shop.lng, l.shop.address ~ ' ' ~ l.shop.city) }}" rel="noopener" target="_blank">Itinéraire</a>{% if l.price_override %} · prix en boutique {{ l.price_override | fcfa }}{% endif %}</div></div>{% endfor %}
+        <div class="row" style="margin-top:.8rem;gap:.4rem">{% if current_user %}{{ favorite_button('vehicle', v.id, favorite) }}{% endif %}
+          <form method="post" action="{{ url_for('public.compare') }}">{{ csrf() }}<input type="hidden" name="vehicle_id" value="{{ v.id }}"><input type="hidden" name="back" value="{{ request.path }}">
+            {% if in_compare %}<input type="hidden" name="action" value="remove"><button class="btn btn-sm">Retirer du comparateur</button>{% else %}<button class="btn btn-sm btn-outline"><i class="fa-solid fa-code-compare"></i> Comparer</button>{% endif %}</form></div>
+      </div>
+      {% if pub.commercial_mode in ('rent', 'both') %}
+      <div class="card card-body"><h3>Réserver</h3>
+        {% if current_user and current_user.state == 'active' %}
+        <form class="form" method="post" action="{{ url_for('public.book', resource_type='vehicle', resource_id=v.id) }}">{{ csrf() }}<input type="hidden" name="idem" data-idempotency>
+          <div class="field"><label>Début</label><input type="datetime-local" name="start_at" required></div>
+          <div class="field"><label>Fin</label><input type="datetime-local" name="end_at" required></div>
+          <div class="field"><label>Message</label><textarea name="message" rows="2" maxlength="2000"></textarea></div>
+          <button class="btn btn-block">Demander la réservation</button></form>
+        <p class="small muted">Tarif et conditions sont figés dans votre demande. Le concessionnaire confirme ou refuse.</p>
+        {% else %}<a class="btn btn-block" href="{{ url_for('auth.login', next=request.path) }}">Connectez-vous pour réserver</a>{% endif %}
+      </div>{% endif %}
+      <div class="card card-body"><h3>Contacter le vendeur</h3>{{ contact_form('vehicle', v.id) }}
+        {{ report_form('vehicle', v.id, report_reasons) }}</div>
+    </aside>
+  </div>
+</div>
+{% endblock %}

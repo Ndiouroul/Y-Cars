@@ -1,0 +1,36 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, report_form %}
+{% block title %}{{ conv.subject }}{% endblock %}
+{% block main %}
+{% set other = others[0] if others else None %}
+{% call page_head(other.display_name if other else 'Conversation', contexts.get(conv.context_type, '') ~ ' · ' ~ conv.subject, url_for('public.inbox')) %}
+  {% set ctx_link = {'vehicle': '/vehicules/' ~ conv.context_id, 'part': '/pieces/' ~ conv.context_id, 'booking': '/reservations/' ~ conv.context_id, 'quotation': '/devis/' ~ conv.context_id}.get(conv.context_type) %}
+  {% if ctx_link %}<a class="btn btn-sm btn-outline" href="{{ ctx_link }}">Voir {{ contexts[conv.context_type] | lower }}</a>{% endif %}
+  <form method="post">{{ csrf() }}<input type="hidden" name="action" value="{{ 'unarchive' if part.archived else 'archive' }}"><button class="btn btn-sm btn-outline">{{ 'Désarchiver' if part.archived else 'Archiver' }}</button></form>
+  <form method="post" {% if not part.blocked %}data-confirm="Bloquer cette conversation ? L'autre personne ne pourra plus vous écrire ici."{% endif %}>{{ csrf() }}<input type="hidden" name="action" value="{{ 'unblock' if part.blocked else 'block' }}"><button class="btn btn-sm btn-outline">{{ 'Débloquer' if part.blocked else 'Bloquer' }}</button></form>
+{% endcall %}
+<div class="card">
+  <div class="chat" id="chat">
+    {% for m in msgs %}{% set mine = m.sender_id == current_user.id %}
+    <div class="bubble {{ 'me' if mine else 'them' }}{{ ' system' if m.message_type == 'system' }}">
+      {% if m.deleted_at %}<em class="muted">Message supprimé</em>{% else %}{{ m.content | nl2br }}{% endif %}
+      <div class="small muted">{{ m.sent_at | dt }}{% if mine and read_by_other and read_by_other >= m.sent_at %} · <i class="fa-solid fa-check-double"></i> lu{% endif %}
+        {% if mine and not m.deleted_at %}<form method="post" style="display:inline" data-confirm="Supprimer ce message ?">{{ csrf() }}<input type="hidden" name="action" value="delete"><input type="hidden" name="message_id" value="{{ m.id }}"><button class="link-btn">supprimer</button></form>{% endif %}
+        {% if not mine and not m.deleted_at %}{{ report_form('message', m.id, report_reasons) }}{% endif %}</div>
+    </div>{% endfor %}
+  </div>
+  {% if part.blocked or (others and others[0] is none) %}<div class="card-body muted small">Conversation bloquée.</div>
+  {% else %}<form class="chat-form" method="post">{{ csrf() }}<input type="hidden" name="action" value="send">
+    <textarea name="content" rows="2" maxlength="4000" required placeholder="Votre message…" class="grow"></textarea><button class="btn"><i class="fa-regular fa-paper-plane"></i></button></form>{% endif %}
+</div>
+{% if current_user.is_pro and can('requests.respond') and not part.blocked %}
+<details class="card card-body" style="margin-top:1rem"><summary><strong>Proposer un devis</strong></summary>
+  <form class="form" method="post" action="{{ url_for('pro.quote_new') }}" style="margin-top:.6rem">{{ csrf() }}<input type="hidden" name="conversation_id" value="{{ conv.id }}">
+    <div class="field"><label>Objet</label><input name="subject" required maxlength="160" value="{{ conv.subject }}"></div>
+    <div class="grid g2"><div class="field"><label>Montant (FCFA)</label><input name="amount" inputmode="numeric" required></div><div class="field"><label>Validité (jours)</label><input name="valid_days" type="number" min="1" max="90" value="7"></div></div>
+    <div class="field"><label>Détail</label><textarea name="description" rows="3" maxlength="4000"></textarea></div>
+    <div class="field"><label>Conditions</label><textarea name="conditions" rows="2" maxlength="3000"></textarea></div>
+    <input type="hidden" name="send_now" value="1"><button class="btn btn-sm">Envoyer le devis</button></form></details>
+{% endif %}
+<p class="small muted" style="margin-top:.6rem">Ne partagez jamais de mot de passe ni de code de paiement. Les échanges peuvent être examinés par la modération en cas de signalement.</p>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, empty %}
+{% block title %}Favoris{% endblock %}
+{% block main %}
+{% call page_head('Favoris', 'Vous êtes prévenu des changements de prix, de disponibilité et de statut') %}{% endcall %}
+{% if rows %}<div class="card"><div class="table-wrap"><table class="table"><tbody>
+{% for f in rows %}{% set s = f.snapshot or {} %}<tr>
+  <td><span class="badge gray">{{ {'vehicle': 'Véhicule', 'part': 'Pièce', 'shop': 'Boutique', 'profile': 'Profil'}[f.target_type] }}</span></td>
+  <td><strong>{{ s.title or f.target_id }}</strong><div class="small muted">{% if s.price %}{{ s.price | fcfa }} · {% endif %}{{ s.status or '' }} · suivi depuis le {{ f.created_at | dt('%d/%m/%Y') }}</div></td>
+  <td class="right"><a class="btn btn-sm btn-outline" href="{{ {'vehicle': '/vehicules/', 'part': '/pieces/', 'shop': '/boutiques/', 'profile': '/p/'}[f.target_type] ~ (s.slug or f.target_id) }}">Voir</a>
+    <form method="post" style="display:inline">{{ csrf() }}<input type="hidden" name="target_type" value="{{ f.target_type }}"><input type="hidden" name="target_id" value="{{ f.target_id }}"><button class="btn btn-sm btn-ghost" title="Retirer"><i class="fa-solid fa-heart-crack"></i></button></form></td></tr>
+{% endfor %}</tbody></table></div></div>
+{% else %}{{ empty('fa-heart', 'Aucun favori. Suivez une annonce, une boutique ou un professionnel pour être prévenu de ses changements.') }}{% endif %}
+{% endblock %}

@@ -20,3 +20,8 @@ node_modules/.cache/
 
 # Model files
 *.gguf
+
+.env
+monitoring/token
+storage/
+seaweedfs-s3.local.json

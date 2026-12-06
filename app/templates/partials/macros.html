@@ -1,25 +1,25 @@
 {% macro badge(status) -%}
   {%- set map = {
-    'active': ('green', 'Actif'), 'pending_activation': ('amber', 'À activer'), 'active_incomplete': ('amber', 'Profil incomplet'),
-    'suspended': ('red', 'Suspendu'), 'disabled': ('gray', 'Désactivé'), 'closed': ('dark', 'Clôturé'), 'revoked': ('gray', 'Révoqué'),
-    'draft': ('gray', 'Brouillon'), 'validated': ('green', 'Validé'), 'cancelled': ('gray', 'Annulée'), 'expired': ('gray', 'Expiré'),
-    'pending': ('amber', 'En attente'), 'qualified': ('green', 'Qualifié'), 'review': ('amber', 'À examiner'),
-    'rejected': ('red', 'Refusé'), 'accepted': ('green', 'Accepté'), 'published': ('green', 'Publié'),
-    'scheduled': ('amber', 'Programmé'), 'archived': ('gray', 'Archivé'), 'hidden': ('gray', 'Masqué'),
-    'available': ('green', 'Disponible'), 'limited': ('amber', 'Quantité limitée'), 'sold_out': ('red', 'Épuisé'),
-    'unavailable': ('gray', 'Indisponible'), 'paid': ('green', 'Payé'), 'unpaid': ('red', 'Non payé'),
-    'confirmed': ('green', 'Confirmé'), 'failed': ('red', 'Échoué'), 'refunded': ('gray', 'Remboursé'),
-    'partially_refunded': ('amber', 'Remb. partiel'), 'collected_by_transit': ('amber', 'Collecté par Y-Transit'),
-    'pending_payment': ('amber', 'Paiement attendu'), 'replaced': ('gray', 'Remplacé'), 'requested': ('amber', 'Demandé'),
-    'completed': ('green', 'Effectué'), 'paused': ('gray', 'En pause'), 'running': ('amber', 'En cours'), 'done': ('green', 'Terminé'),
-    'received': ('green', 'Reçu'), 'shipped': ('', 'Expédié'), 'anomaly': ('red', 'Anomalie'), 'open': ('amber', 'Ouverte'),
-    'justified': ('green', 'Justifiée'), 'corrected': ('green', 'Corrigée'), 'open_now': ('green', 'Ouvert'),
-    'closed_now': ('gray', 'Fermé'), 'unpublished': ('gray', 'Non publié'), 'temporarily_unavailable': ('amber', 'Momentanément indisponible'),
-    'orders_paused': ('amber', 'Commandes suspendues'), 'unavailable_today': ('gray', 'Fermé aujourd\'hui'),
-    'searching_courier': ('amber', 'Recherche livreur'), 'courier_assigned': ('', 'Livreur affecté'),
-    'courier_arriving': ('', 'Livreur en route'), 'picked_up': ('', 'Récupérée'), 'in_transit': ('', 'En livraison'),
-    'at_destination': ('', 'À destination'), 'delivered': ('green', 'Livrée'), 'delivery_failed': ('red', 'Échec'),
-    'incident': ('red', 'Incident'), 'failed_to_request': ('red', 'Non transmise'), 'at_pickup': ('', 'Livreur sur place')
+    'active': ('green', 'Actif'), 'email_pending': ('amber', 'Email à vérifier'), 'profile_incomplete': ('amber', 'Profil incomplet'),
+    'suspended': ('red', 'Suspendu'), 'deactivated': ('gray', 'Désactivé'), 'closed': ('dark', 'Fermée'), 'revoked': ('gray', 'Révoqué'),
+    'draft': ('gray', 'Brouillon'), 'incomplete': ('amber', 'Incomplet'), 'pending_validation': ('amber', 'En validation'),
+    'validation_failed': ('red', 'Validation refusée'), 'approved': ('', 'Approuvé'), 'published': ('green', 'Publié'),
+    'reserved': ('amber', 'Réservé'), 'sold': ('dark', 'Vendu'), 'rented': ('', 'Loué'), 'unavailable': ('gray', 'Indisponible'),
+    'archived': ('gray', 'Archivé'), 'out_of_stock': ('red', 'Rupture'), 'available': ('green', 'Disponible'),
+    'busy': ('amber', 'Occupé'), 'seeking': ('', 'En recherche de missions'),
+    'pending': ('amber', 'En attente'), 'review': ('amber', 'Revue humaine'), 'rejected': ('red', 'Refusé'), 'none': ('gray', '—'),
+    'validated': ('green', 'Validé'), 'in_progress': ('amber', 'En cours'), 'accepted': ('green', 'Accepté'),
+    'requested': ('amber', 'Demandée'), 'pending_confirmation': ('amber', 'À confirmer'), 'confirmed': ('green', 'Confirmé'),
+    'completed': ('green', 'Terminé'), 'cancelled': ('gray', 'Annulé'), 'expired': ('gray', 'Expiré'),
+    'created': ('gray', 'Créée'), 'responses_received': ('', 'Réponses reçues'), 'negotiation': ('amber', 'Négociation'),
+    'sent': ('', 'Envoyé'), 'due': ('amber', 'Dû'), 'paid': ('green', 'Payé'), 'waived': ('gray', 'Annulé'),
+    'failed': ('red', 'Échoué'), 'refunded': ('gray', 'Remboursé'), 'transferring': ('amber', 'Virement en cours'),
+    'submitted': ('amber', 'Soumise'), 'pending_gpu': ('amber', 'Analyse en cours'), 'analysis_completed': ('', 'Analyse terminée'),
+    'gpu_unavailable': ('red', 'Y-GPU indisponible'), 'dead_letter': ('red', 'En erreur'), 'stale': ('gray', 'Version dépassée'),
+    'decided': ('green', 'Décidée'), 'open': ('amber', 'Ouvert'), 'in_review': ('amber', 'En traitement'), 'resolved': ('green', 'Résolu'),
+    'hidden': ('gray', 'Masqué'), 'verified': ('green', 'Vérifié'), 'paused': ('gray', 'En pause'), 'running': ('amber', 'En cours'),
+    'done': ('green', 'Terminé'), 'ended': ('gray', 'Terminé'), 'anomaly': ('red', 'Anomalie'), 'justified': ('green', 'Justifiée'),
+    'corrected': ('green', 'Corrigée')
   } -%}
   {%- set item = map.get(status, ('gray', status)) -%}
   <span class="badge {{ item[0] }}">{{ item[1] }}</span>
@@ -40,20 +40,6 @@
     <strong style="font-size:1.45rem;display:block;margin-top:.3rem">{{ value }}</strong>{% if hint %}<span class="muted small">{{ hint }}</span>{% endif %}</div>
 {% endmacro %}
 
-{% macro item_lines(products, label='Produits', rows=4) %}
-  <div class="field"><label>{{ label }}</label>
-    <div class="stack" data-lines>
-      {% for i in range(rows) %}
-      <div class="row" style="gap:.5rem">
-        <select name="items_product" class="grow"><option value="">—</option>
-          {% for p in products %}<option value="{{ p.id }}">{{ p.name }} ({{ p.sku }})</option>{% endfor %}
-        </select>
-        <input name="items_quantity" inputmode="decimal" placeholder="Qté" style="max-width:110px">
-      </div>
-      {% endfor %}
-    </div>
-  </div>
-{% endmacro %}
 
 {% macro page_head(title, subtitle='', back=None) %}
   <div class="main-head">
@@ -63,15 +49,102 @@
   </div>
 {% endmacro %}
 
-{% macro ostatus(status, labels) -%}
-  {%- set colors = {'created': 'gray', 'received': 'amber', 'availability_check': 'amber', 'awaiting_customer_confirmation': 'amber',
-     'confirmed': '', 'rejected': 'red', 'in_preparation': 'violet', 'preparation_completed': 'violet', 'awaiting_service': 'sky',
-     'ready_for_pickup': 'sky', 'handoff_to_transit': 'sky', 'delivering': 'sky', 'served': 'green', 'collected': 'green',
-     'delivered': 'green', 'cancelled': 'gray', 'incident': 'red'} -%}
-  <span class="badge {{ colors.get(status, 'gray') }}">{{ labels.get(status, status) }}</span>
+{% macro plan_tag(code) -%}
+  {%- if code and code != 'classic' -%}<span class="plan-tag plan-{{ code }}" title="Forfait"><i class="fa-solid fa-crown"></i> {{ {'elite': 'Elite', 'diamond': 'Diamond', 'premium': 'Premium', 'superieur': 'Supérieur', 'extra': 'Extra'}.get(code, code) }}</span>{%- endif -%}
 {%- endmacro %}
 
-{% macro est_status(code, label) -%}
-  {%- set c = {'open': 'green', 'closed': 'gray', 'unpublished': 'gray', 'suspended': 'red'}.get(code, 'amber') -%}
-  <span class="badge {{ c }}"><i class="fa-solid fa-circle" style="font-size:.5em"></i> {{ label }}</span>
+{% macro vehicle_card(v, shop=None, plan='', distance=None, mode='buy') %}
+  {% set pub = v.public or {} %}
+  <a class="card ad-card" href="{{ url_for('public.vehicle', vehicle_id=v.id) }}">
+    <div class="ad-img">{% if pub.images %}<img src="{{ pub.images | thumb }}" alt="" loading="lazy">{% else %}<i class="fa-solid fa-car-side"></i>{% endif %}
+      {{ plan_tag(plan) }}{% if v.status != 'published' %}<span class="ad-state">{{ badge(v.status) }}</span>{% endif %}</div>
+    <div class="ad-body">
+      <strong>{{ pub.brand }} {{ pub.model }}</strong> <span class="muted small">{{ pub.version_name }}</span>
+      <div class="ad-price">{% if mode == 'rent' %}{{ pub.rental_price | fcfa }} <small class="muted">/ jour</small>{% else %}{{ (pub.sale_price or pub.rental_price) | fcfa }}{% endif %}</div>
+      <div class="small muted">{{ pub.manufacture_year or '' }}{% if pub.mileage %} · {{ pub.mileage | km }}{% endif %}{% if pub.fuel %} · {{ pub.fuel | capitalize }}{% endif %}{% if pub.transmission %} · {{ pub.transmission | capitalize }}{% endif %}</div>
+      {% if shop %}<div class="small"><i class="fa-solid fa-location-dot muted"></i> {{ shop.city }} · {{ shop.name }}{% if distance is not none %} · {{ distance }} km{% endif %}</div>{% endif %}
+    </div>
+  </a>
+{% endmacro %}
+
+{% macro part_card(p, link=None, plan='', distance=None) %}
+  {% set pub = p.public or {} %}
+  <a class="card ad-card" href="{{ url_for('public.part', part_id=p.id) }}">
+    <div class="ad-img">{% if pub.images %}<img src="{{ pub.images | thumb }}" alt="" loading="lazy">{% else %}<i class="fa-solid fa-gears"></i>{% endif %}
+      {{ plan_tag(plan) }}{% if p.status == 'out_of_stock' %}<span class="ad-state">{{ badge('out_of_stock') }}</span>{% endif %}</div>
+    <div class="ad-body">
+      <strong>{{ pub.name }}</strong>
+      <div class="ad-price">{{ ((link.price_override if link and link.price_override else None) or pub.price) | fcfa }}</div>
+      <div class="small muted">{{ pub.brand }}{% if pub.manufacturer_reference %} · Réf. {{ pub.manufacturer_reference }}{% endif %} · {{ 'Neuve' if pub.condition == 'new' else 'Occasion' }}</div>
+      {% if link %}<div class="small"><i class="fa-solid fa-location-dot muted"></i> {{ link.shop.city }} · {{ link.shop.name }}{% if distance is not none %} · {{ distance }} km{% endif %}
+        {% if link.stock_quantity > 0 and link.availability_status == 'available' %}<span class="badge green">En stock</span>{% endif %}</div>{% endif %}
+    </div>
+  </a>
+{% endmacro %}
+
+{% macro person_card(u, p, distance=None) %}
+  {% set pub = p.public or {} %}
+  <a class="card ad-card person" href="{{ url_for('public.pro_profile', username=u.pseudo) }}">
+    <div class="ad-body row" style="gap:.9rem;align-items:flex-start">
+      <span class="avatar lg">{% if pub.photo_key %}<img src="{{ url_for('public.media', key=pub.photo_key) }}" alt="">{% else %}{{ ((pub.first_name or '') ~ ' ' ~ (pub.last_name or '')) | initials }}{% endif %}</span>
+      <div class="grow"><strong>{{ pub.first_name }} {{ (pub.last_name or '')[:1] }}.</strong> {{ badge(p.availability_status) }}
+        <div class="small">{{ pub.headline }}</div>
+        <div class="small muted">{{ pub.city }}{% if distance is not none %} · ~{{ distance }} km{% endif %} · {{ pub.years_experience or 0 }} an(s) d'expérience</div>
+        <div class="small"><i class="fa-solid fa-star" style="color:#f5a524"></i> {{ '%.1f' % p.rating_avg if p.rating_count else '—' }} <span class="muted">({{ p.rating_count }})</span></div>
+      </div>
+    </div>
+  </a>
+{% endmacro %}
+
+{% macro favorite_button(target_type, target_id, active) %}
+  <form method="post" action="{{ url_for('public.favorites') }}">{{ csrf() }}
+    <input type="hidden" name="target_type" value="{{ target_type }}"><input type="hidden" name="target_id" value="{{ target_id }}">
+    <input type="hidden" name="back" value="{{ request.path }}">
+    <button class="btn btn-sm {{ '' if active else 'btn-outline' }}"><i class="fa-{{ 'solid' if active else 'regular' }} fa-heart"></i> {{ 'Suivi' if active else 'Suivre' }}</button></form>
+{% endmacro %}
+
+{% macro contact_form(context_type, context_id, placeholder='Bonjour, je suis intéressé(e)…') %}
+  {% if current_user and current_user.state == 'active' %}
+  <form class="form" method="post" action="{{ url_for('public.contact', context_type=context_type, context_id=context_id) }}">{{ csrf() }}
+    <div class="field"><label>Message</label><textarea name="content" rows="3" maxlength="4000" required placeholder="{{ placeholder }}"></textarea></div>
+    <button class="btn btn-block"><i class="fa-regular fa-paper-plane"></i> Envoyer via la messagerie</button></form>
+  {% else %}
+  <a class="btn btn-block" href="{{ url_for('auth.login', next=request.path) }}">Connectez-vous pour contacter</a>
+  {% endif %}
+{% endmacro %}
+
+{% macro report_form(target_type, target_id, reasons) %}
+  {% if current_user %}
+  <details class="small" style="margin-top:.8rem"><summary class="muted"><i class="fa-regular fa-flag"></i> Signaler</summary>
+    <form class="form" method="post" action="{{ url_for('public.report') }}" style="margin-top:.5rem">{{ csrf() }}
+      <input type="hidden" name="target_type" value="{{ target_type }}"><input type="hidden" name="target_id" value="{{ target_id }}">
+      <input type="hidden" name="back" value="{{ request.path }}">
+      <select name="reason" required>{% for r in reasons %}<option value="{{ r.code }}">{{ r.name }}</option>{% endfor %}</select>
+      <textarea name="description" rows="2" maxlength="2000" placeholder="Précisions (facultatif)"></textarea>
+      <button class="btn btn-sm btn-outline">Envoyer le signalement</button></form></details>
+  {% endif %}
+{% endmacro %}
+
+{% macro stars(value) -%}
+  {%- for i in range(1, 6) -%}<i class="fa-{{ 'solid' if value >= i - 0.25 else 'regular' }} fa-star" style="color:#f5a524"></i>{%- endfor -%}
 {%- endmacro %}
+
+{% macro gallery(images) %}
+  {% if images %}
+  <div class="gallery">
+    <img class="gallery-main" src="{{ url_for('public.media', key=images[0]) }}" alt="" id="gallery-main">
+    {% if images | length > 1 %}<div class="gallery-thumbs">{% for k in images %}<button type="button" data-gallery="{{ url_for('public.media', key=k) }}"><img src="{{ url_for('public.media', key=k) }}" alt="" loading="lazy"></button>{% endfor %}</div>{% endif %}
+  </div>
+  {% else %}<div class="gallery empty-gallery"><i class="fa-solid fa-image"></i></div>{% endif %}
+{% endmacro %}
+
+{% macro validation_box(req, results=None) %}
+  {% if req %}
+  <div class="notice"><strong>Validation intelligente :</strong> {{ badge(req.status) }} {% if req.decision %}{{ badge(req.decision) }}{% endif %}
+    <span class="small muted">version {{ req.entity_version }} · {{ req.submitted_at | dt }}{% if req.engine %} · moteur {{ req.engine }}{% endif %}</span>
+    {% if req.decision_reason %}<div class="small">{{ req.decision_reason }}</div>{% endif %}
+    {% if req.status in ('gpu_unavailable', 'dead_letter') %}<div class="small">Le service d'analyse est momentanément indisponible : la demande sera réessayée ou examinée par l'équipe. Ce n'est pas un refus.</div>{% endif %}
+    {% if results %}{% for f in results[-1].findings %}<div class="small">• <strong>{{ f.category }}</strong> ({{ f.severity }}) — {{ f.description }}</div>{% endfor %}{% endif %}
+  </div>
+  {% endif %}
+{% endmacro %}

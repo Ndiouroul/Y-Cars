@@ -1,0 +1,16 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, empty %}
+{% block title %}Messages{% endblock %}
+{% block main %}
+{% call page_head('Messages', 'Conversations liées à une annonce, une boutique, un profil, une demande, une réservation ou un devis') %}
+  <a class="btn btn-sm btn-outline" href="{{ url_for('public.inbox', archives='0' if archived else '1') }}">{{ 'Boîte de réception' if archived else 'Archives' }}</a>
+{% endcall %}
+{% if rows %}<div class="card"><div class="table-wrap"><table class="table"><tbody>
+{% for r in rows %}<tr class="{{ 'unread' if r.unread }}">
+  <td style="width:44px"><span class="avatar">{{ (r.other.display_name if r.other else '?') | initials }}</span></td>
+  <td><a href="{{ url_for('public.conversation', conv_id=r.conv.id) }}"><strong>{{ r.other.display_name if r.other else 'Compte supprimé' }}</strong></a> <span class="small muted">· {{ r.conv.subject }}</span>
+    <div class="small muted">{% if r.last %}{{ ('[message supprimé]' if r.last.deleted_at else r.last.content) | truncate(110) }}{% endif %}</div></td>
+  <td class="right small muted">{{ r.conv.last_message_at | dt }}{% if r.unread %} <span class="badge red">{{ r.unread }}</span>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div></div>
+{% else %}{{ empty('fa-comments', 'Aucune conversation ' ~ ('archivée.' if archived else 'pour le moment.')) }}{% endif %}
+{% endblock %}

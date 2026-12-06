@@ -48,15 +48,31 @@ def _bucket():
     return os.getenv("SEAWEED_BUCKET", "ymotors-files")
 
 
+def _clean_key(key):
+    """Clé relative sûre : pas de remontée, d'octet nul ni de séparateur Windows ; reste sous la racine locale."""
+    key = (key or "").strip("/")
+    if not key or ".." in key.split("/") or "\x00" in key or "\\" in key or len(key) > 500:
+        return None
+    return key
+
+
+def _local_path(key):
+    root = os.path.realpath(_local_root())
+    path = os.path.realpath(os.path.join(root, key))
+    if os.path.commonpath([root, path]) != root:
+        raise DomainError("Chemin de fichier invalide.")
+    return path
+
+
 def put_bytes(key, data, content_type=None):
-    key = key.strip("/")
-    if ".." in key.split("/"):
+    key = _clean_key(key)
+    if key is None:
         raise DomainError("Chemin de fichier invalide.")
     if _backend() == "s3":
         _s3().put_object(Bucket=_bucket(), Key=key, Body=data,
                          ContentType=content_type or mimetypes.guess_type(key)[0] or "application/octet-stream")
     else:
-        path = os.path.join(_local_root(), key)
+        path = _local_path(key)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as fh:
             fh.write(data)
@@ -64,15 +80,18 @@ def put_bytes(key, data, content_type=None):
 
 
 def get_bytes(key):
-    key = (key or "").strip("/")
-    if not key or ".." in key.split("/"):
+    key = _clean_key(key)
+    if key is None:
         return None
     if _backend() == "s3":
         try:
             return _s3().get_object(Bucket=_bucket(), Key=key)["Body"].read()
         except Exception:
             return None
-    path = os.path.join(_local_root(), key)
+    try:
+        path = _local_path(key)
+    except DomainError:
+        return None
     if not os.path.isfile(path):
         return None
     with open(path, "rb") as fh:

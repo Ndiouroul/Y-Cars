@@ -1,0 +1,9 @@
+{% macro dyn_field(prefix, f, current) %}
+  {% set code, label, ftype, options = f[0], f[1], f[2], f[3] %}
+  {% set val = (current or {}).get(code) %}
+  <div class="field"><label>{{ label }}</label>
+  {% if ftype == 'select' %}<select name="{{ prefix }}_{{ code }}"><option value="">—</option>{% for o in options %}<option value="{{ o }}" {{ 'selected' if val == o }}>{{ o | replace('_', ' ') | capitalize }}</option>{% endfor %}</select>
+  {% elif ftype == 'bool' %}<select name="{{ prefix }}_{{ code }}"><option value="">—</option><option value="1" {{ 'selected' if val is sameas true }}>Oui</option><option value="0" {{ 'selected' if val is sameas false }}>Non</option></select>
+  {% elif ftype in ('int', 'number') %}<input name="{{ prefix }}_{{ code }}" inputmode="decimal" value="{{ val if val is not none }}">
+  {% else %}<input name="{{ prefix }}_{{ code }}" maxlength="300" value="{{ val if val is not none }}">{% endif %}</div>
+{% endmacro %}

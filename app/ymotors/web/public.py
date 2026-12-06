@@ -1,308 +1,421 @@
-"""Parcours client : découverte, fiche établissement, panier, commande, suivi, avis, favoris, QR, médias."""
-from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, send_file, session, url_for
+"""Pages publiques et espace client : recherche (5 domaines), annonces, boutiques, CV publics, comparaison,
+favoris, assistant, messagerie, réservations, demandes, devis, évaluations, signalements, médias."""
+import secrets
+
+from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request, send_file, session,
+                   url_for)
 from sqlalchemy import select
 
 from ..db import Session
-from ..models import DailyMenuEntry, Establishment, Item
-from ..services import access, accounts, catalog, orders, payments, quality, referentials, storage, transit
-from ..services.stats import bump
-from ..utils import DomainError, NotFound, new_id
-from .helpers import auth_limiter, base_url, client_ip, login_required
+from ..models import MediaFile, Part, Profile, Shop, User, Vehicle
+from ..services import (access, assistant, bookings, messaging, parts, profiles, referentials, requests,
+                        search, shops, stats, storage, subscriptions, trust, vehicles)
+from ..services import media as media_svc
+from ..utils import DomainError, NotFound
+from .helpers import RateLimiter, client_ip, idem_key, login_required, operational_required, safe_next
 
 bp = Blueprint("public", __name__)
-MAX_CART_LINES = 40
+assistant_limiter = RateLimiter("assistant", limit=30, window=300)
+view_limiter = RateLimiter("views", limit=1, window=3600)
 
 
-def _est(slug):
-    est = accounts.by_slug(slug)
-    viewer = g.get("user")
-    if not est or ((est.status != "published" or est.hidden_by_capacity) and not (viewer and access.permissions(viewer, est))):
-        abort(404)
-    return est
+def _view(owner_id, metric, subject_id, obj=None):
+    """Une vue comptée par visiteur et par heure (aucune identité conservée)."""
+    key = f"{client_ip()}:{subject_id}"
+    if view_limiter.blocked(key) or (g.user and g.user.id == owner_id):
+        return
+    view_limiter.hit(key)
+    stats.bump(owner_id, metric, subject_id)
+    if obj is not None:
+        obj.views = (obj.views or 0) + 1
 
 
-# ------------------------------------------------------------------ découverte
+def map_link(lat, lng, label=""):
+    if lat is None or lng is None:
+        return current_app.config["MAP_SEARCH_TEMPLATE"].format(q=label.replace(" ", "+"))
+    return current_app.config["MAP_LINK_TEMPLATE"].format(lat=lat, lng=lng, q=label)
+
+
+@bp.app_context_processor
+def _ctx():
+    return {"DOMAINS": search.DOMAINS, "map_link": map_link}
+
+
+# ------------------------------------------------------------------ accueil et recherche (§12)
 @bp.route("/")
 def home():
-    q, activity = request.args.get("q", ""), request.args.get("activite", "")
-    commune, mode = request.args.get("commune", ""), request.args.get("mode", "")
-    results = accounts.search(q, activity, commune, mode)
-    statuses = {e.id: accounts.public_status(e) for e in results}
-    return render_template("public/home.html", results=results, statuses=statuses, q=q, activity=activity,
-                           commune=commune, mode=mode, activities=referentials.activities(),
-                           searching=bool(q or activity or commune or mode), modes=accounts.MODES,
-                           body_class="landing")
+    latest = Session.scalars(select(Vehicle).where(Vehicle.status == "published").order_by(
+        Vehicle.published_at.desc()).limit(8)).all()
+    latest_parts = Session.scalars(select(Part).where(Part.status == "published").order_by(
+        Part.published_at.desc()).limit(8)).all()
+    return render_template("public/home.html", latest=latest, latest_parts=latest_parts,
+                           categories=referentials.entries("vehicle_category"),
+                           part_categories=referentials.entries("part_category"),
+                           brands=referentials.entries("brand"), suggestions=assistant.SUGGESTIONS)
 
 
-@bp.route("/e/<slug>")
-def establishment(slug):
-    est = _est(slug)
-    if request.args.get("src") == "qr":
-        bump(est.id, "qr_scan")
-    bump(est.id, "page_view")
-    menus = []
-    for m in catalog.current_menus(est):
-        entries = [(e, Session.get(Item, e.item_id)) for e in Session.scalars(
-            select(DailyMenuEntry).where(DailyMenuEntry.menu_id == m.id).order_by(DailyMenuEntry.position))]
-        entries = [(e, it) for e, it in entries if it and catalog.is_public(it)]
-        if entries:
-            menus.append((m, entries))
-    status = accounts.public_status(est)
-    can_order, why = accounts.can_order(est)
-    return render_template("public/establishment.html", est=est, status=status, can_order=can_order, why=why,
-                           menus=menus, catalog_groups=catalog.public_catalog(est), rules=accounts.rules(est),
-                           ratings=quality.ratings(est, limit=10), cart=_cart(est),
-                           favorite=quality.is_favorite(g.get("user"), est), hours=accounts.format_hours,
-                           days=accounts.DAYS, orderable=catalog.orderable, remaining=catalog.remaining,
-                           unit_price=catalog.unit_price)
-
-
-@bp.route("/e/<slug>/article/<item_id>")
-def item(slug, item_id):
-    est = _est(slug)
-    it = Session.get(Item, item_id)
-    if not it or it.establishment_id != est.id or not catalog.is_public(it):
+@bp.route("/recherche")
+@bp.route("/recherche/<domain>")
+def results(domain=None):
+    args = request.args.to_dict()
+    wanted = args.pop("domain", None)
+    if not domain:
+        guess = search.parse_query(args.get("q", "")).get("domain") if args.get("q") else None
+        target = wanted if wanted in search.DOMAINS else guess or "buy"
+        return redirect(url_for("public.results", domain=target, **args))
+    if domain not in search.DOMAINS:
         abort(404)
-    entry = Session.get(DailyMenuEntry, request.args.get("menu") or "")
-    if entry and entry.item_id != it.id:
-        entry = None
-    bump(est.id, "item_view")
-    ok, why = catalog.orderable(it, entry)
-    return render_template("public/item.html", est=est, item=it, entry=entry, options=catalog.public_options(it),
-                           ok=ok, why=why, left=catalog.remaining(it, entry),
-                           price=catalog.unit_price(it, entry), category=referentials.category(it.public.get("category_code")),
-                           allergens=catalog.ALLERGENS, can_order=accounts.can_order(est)[0])
+    res = search.search(domain, args)
+    return render_template("public/results.html", res=res, domain=domain, args=args, sorts=search.SORTS,
+                           categories=referentials.entries("vehicle_category"), brands=referentials.entries("brand"),
+                           part_categories=referentials.entries("part_category"),
+                           specializations=referentials.entries("specialization"),
+                           licenses=referentials.entries("license"), fuels=referentials.FUEL,
+                           gearboxes=referentials.GEARBOX, compare_ids=session.get("compare", []))
 
 
-@bp.route("/e/<slug>/qr.svg")
-def qr(slug):
-    est = _est(slug)
-    url = f"{base_url()}{url_for('public.establishment', slug=est.slug)}?src=qr"
-    resp = Response(accounts.qr_svg(url), mimetype="image/svg+xml")
-    if request.args.get("dl"):
-        resp.headers["Content-Disposition"] = f'attachment; filename="qr-{est.slug}.svg"'
-    return resp
+# ------------------------------------------------------------------ fiches publiques
+@bp.route("/vehicules/<vehicle_id>")
+def vehicle(vehicle_id):
+    v = vehicles.public_vehicle(vehicle_id)
+    _view(v.owner_user_id, "vehicle_view", v.id, v)
+    cat = referentials.category(v.category)
+    pub = v.public
+    tech = [(label, pub["technical"].get(code)) for code, label, _t, _o in
+            referentials.category_fields(v.category, "technical") if pub.get("technical", {}).get(code) not in (None, "")]
+    cond = [(label, pub["condition"].get(code)) for code, label, _t, _o in
+            referentials.category_fields(v.category, "condition") if pub.get("condition", {}).get(code) not in (None, "")]
+    shop_list = [l for l in v.shop_links if l.shop.status == "active"]
+    return render_template("public/vehicle.html", v=v, pub=pub, cat=cat, tech=tech, cond=cond, shop_links=shop_list,
+                           seller=v.owner, rating=trust.summary(v.owner_user_id), history=vehicles.history(v.id),
+                           history_kinds=vehicles.HISTORY_KINDS, favorite=trust.is_favorite(g.user, "vehicle", v.id),
+                           calendar=bookings.calendar("vehicle", v.id) if v.commercial_mode in ("rent", "both") else None,
+                           report_reasons=referentials.entries("report_reason"),
+                           in_compare=v.id in session.get("compare", []))
 
 
-# ------------------------------------------------------------------ panier (session signée, revalidé au chiffrage)
-def _cart(est):
-    return list((session.get("cart") or {}).get(est.id, []))
+@bp.route("/pieces/<part_id>")
+def part(part_id):
+    p = parts.public_part(part_id)
+    _view(p.owner_user_id, "part_view", p.id, p)
+    links = [l for l in p.shop_links if l.shop.status == "active"]
+    return render_template("public/part.html", p=p, pub=p.public, links=links, seller=p.owner,
+                           rating=trust.summary(p.owner_user_id), favorite=trust.is_favorite(g.user, "part", p.id),
+                           categories=referentials.mapping("part_category"),
+                           report_reasons=referentials.entries("report_reason"))
 
 
-def _save_cart(est, lines):
-    cart = dict(session.get("cart") or {})
-    if lines:
-        cart[est.id] = lines[:MAX_CART_LINES]
-    else:
-        cart.pop(est.id, None)
-    session["cart"] = dict(list(cart.items())[-3:])  # trois paniers au plus (taille du cookie)
+@bp.route("/boutiques/<slug>")
+def shop(slug):
+    s = shops.public_shop(slug)
+    _view(s.owner_user_id, "shop_view", s.id, s)
+    vs, ps = shops.products(s)
+    return render_template("public/shop.html", s=s, pub=s.public, vehicles=vs, parts=ps, days=shops.DAYS,
+                           is_open=shops.is_open(s), rating=trust.summary(s.owner_user_id),
+                           favorite=trust.is_favorite(g.user, "shop", s.id),
+                           report_reasons=referentials.entries("report_reason"))
 
 
-@bp.route("/e/<slug>/panier", methods=["GET", "POST"])
-def cart(slug):
-    est = _est(slug)
-    lines = _cart(est)
+@bp.route("/p/<username>")
+def pro_profile(username):
+    """CV dynamique public (§7.3) : uniquement l'instantané validé, jamais de numéro ni de position exacte."""
+    user = profiles.public_profile(username)
+    p = user.profile
+    _view(user.id, "profile_view", p.id, p)
+    shop_list = Session.scalars(select(Shop).where(Shop.owner_user_id == user.id, Shop.status == "active")).all()
+    return render_template("public/profile.html", u=user, p=p, pub=p.public, location=profiles.public_location(p),
+                           rating=trust.summary(user.id), shops=shop_list, badges=trust.badges(user),
+                           criteria=trust.CRITERIA.get(user.role, {}), availability=profiles.AVAILABILITY,
+                           favorite=trust.is_favorite(g.user, "profile", user.id),
+                           calendar=bookings.calendar("user", user.id) if user.role in ("driver", "mechanic") else None,
+                           report_reasons=referentials.entries("report_reason"),
+                           specializations=referentials.mapping("specialization"))
+
+
+@bp.route("/forfaits")
+def plans():
+    return render_template("public/plans.html", grid={t: referentials.plans(t) for t in referentials.PLAN_TYPES},
+                           types=referentials.PLAN_TYPES)
+
+
+# ------------------------------------------------------------------ comparaison et favoris (§23)
+@bp.route("/comparer", methods=["GET", "POST"])
+def compare():
+    ids = list(session.get("compare", []))
+    if request.method == "POST":
+        vid = request.form.get("vehicle_id", "")
+        if request.form.get("action") == "remove":
+            ids = [i for i in ids if i != vid]
+        elif request.form.get("action") == "clear":
+            ids = []
+        elif vid and vid not in ids:
+            vehicles.public_vehicle(vid)
+            if len(ids) >= 4:
+                raise DomainError("Quatre véhicules au plus dans le comparateur.")
+            ids.append(vid)
+        session["compare"] = ids
+        if request.form.get("back"):
+            return redirect(safe_next(request.form["back"]) or url_for("public.compare"))
+        return redirect(url_for("public.compare"))
+    rows = search.compare(ids)
+    return render_template("public/compare.html", rows=rows)
+
+
+@bp.route("/favoris", methods=["GET", "POST"])
+@login_required
+def favorites():
+    if request.method == "POST":
+        added = trust.toggle_favorite(g.user, request.form.get("target_type"), request.form.get("target_id"))
+        if added:
+            owner = {"vehicle": Vehicle, "part": Part, "shop": Shop}.get(request.form.get("target_type"))
+            obj = Session.get(owner, request.form.get("target_id")) if owner else None
+            if obj:
+                stats.bump(obj.owner_user_id, "favorite", obj.id)
+        flash("Ajouté à vos favoris : vous serez prévenu des changements." if added else "Retiré de vos favoris.",
+              "success")
+        back = request.form.get("back") or ""
+        return redirect(safe_next(back) or url_for("public.favorites"))
+    return render_template("public/favorites.html", rows=trust.favorites(g.user))
+
+
+# ------------------------------------------------------------------ assistant (§20)
+def _assistant_ref():
+    if g.user:
+        return None
+    ref = session.get("ai_ref")
+    if not ref:
+        ref = session["ai_ref"] = secrets.token_urlsafe(24)
+    return ref
+
+
+@bp.route("/assistant", methods=["GET", "POST"])
+@bp.route("/assistant/<conv_id>", methods=["GET", "POST"])
+def assistant_page(conv_id=None):
+    ref = _assistant_ref()
+    conv = assistant.get(conv_id, g.user, ref) if conv_id else None
+    if request.method == "POST":
+        assistant_limiter.check(g.user.id if g.user else client_ip())
+        if request.form.get("action") == "new" or conv is None:
+            conv = assistant.start(g.user, ref)
+        if request.form.get("message"):
+            assistant.send(conv, request.form.get("message"), g.user)
+        return redirect(url_for("public.assistant_page", conv_id=conv.id))
+    return render_template("public/assistant.html", conv=conv, msgs=assistant.messages(conv) if conv else [],
+                           history=assistant.conversations(g.user, ref), suggestions=assistant.SUGGESTIONS)
+
+
+# ------------------------------------------------------------------ messagerie (§16)
+@bp.route("/contacter/<context_type>/<context_id>", methods=["POST"])
+@operational_required
+def contact(context_type, context_id):
+    conv = messaging.start(g.user, context_type, context_id, request.form.get("content"),
+                           recipient_id=request.form.get("recipient_id"))
+    owner_model = {"vehicle": Vehicle, "part": Part, "shop": Shop}.get(context_type)
+    if owner_model:
+        obj = Session.get(owner_model, context_id)
+        stats.bump(obj.owner_user_id, "contact", obj.id)
+    elif context_type == "profile":
+        stats.bump(context_id, "contact", "")
+    flash("Message envoyé.", "success")
+    return redirect(url_for("public.conversation", conv_id=conv.id))
+
+
+@bp.route("/messages")
+@operational_required
+def inbox():
+    archived = request.args.get("archives") == "1"
+    return render_template("public/inbox.html", rows=messaging.inbox(g.user, archived), archived=archived)
+
+
+@bp.route("/messages/<conv_id>", methods=["GET", "POST"])
+@operational_required
+def conversation(conv_id):
+    if request.method == "POST":
+        action = request.form.get("action", "send")
+        if action == "send":
+            messaging.send(g.user, conv_id, request.form.get("content"))
+        elif action in ("archive", "unarchive"):
+            messaging.set_archived(g.user, conv_id, action == "archive")
+        elif action in ("block", "unblock"):
+            messaging.set_blocked(g.user, conv_id, action == "block")
+        elif action == "delete":
+            messaging.delete_message(g.user, request.form.get("message_id"))
+        return redirect(url_for("public.conversation", conv_id=conv_id))
+    conv, msgs, read_by_other, part, others = messaging.thread(g.user, conv_id)
+    return render_template("public/conversation.html", conv=conv, msgs=msgs, read_by_other=read_by_other, part=part,
+                           others=others, contexts=messaging.CONTEXTS,
+                           report_reasons=referentials.entries("report_reason"))
+
+
+# ------------------------------------------------------------------ réservations (§22)
+@bp.route("/reserver/<resource_type>/<resource_id>", methods=["POST"])
+@operational_required
+def book(resource_type, resource_id):
+    b = bookings.request(g.user, resource_type, resource_id, request.form, idem_key())
+    stats.bump(b.provider_id, "booking_request", resource_id)
+    flash(f"Demande de réservation {b.number} envoyée.", "success")
+    return redirect(url_for("public.booking", booking_id=b.id))
+
+
+@bp.route("/reservations")
+@operational_required
+def my_bookings():
+    return render_template("public/bookings.html", mine=bookings.of_customer(g.user),
+                           received=bookings.of_provider(g.user) if access.can(g.user, "bookings.provide") else [],
+                           STATUS=bookings.STATUS)
+
+
+@bp.route("/reservations/<booking_id>", methods=["GET", "POST"])
+@operational_required
+def booking(booking_id):
+    if request.method == "POST":
+        bookings.act(g.user, booking_id, request.form.get("to"), request.form.get("reason", ""))
+        flash("Réservation mise à jour.", "success")
+        return redirect(url_for("public.booking", booking_id=booking_id))
+    b = bookings.get_for(g.user, booking_id)
+    target = Session.get(Vehicle, b.resource_id) if b.resource_type == "vehicle" else Session.get(User, b.resource_id)
+    is_provider = g.user.id == b.provider_id
+    return render_template("public/booking.html", b=b, target=target, events=bookings.events(b), STATUS=bookings.STATUS,
+                           is_provider=is_provider,
+                           allowed=(bookings.PROVIDER_TRANSITIONS if is_provider else bookings.CUSTOMER_TRANSITIONS)
+                           .get(b.status, set()), customer=Session.get(User, b.customer_id),
+                           provider=Session.get(User, b.provider_id),
+                           can_review=(not is_provider and b.status == "completed"))
+
+
+# ------------------------------------------------------------------ demandes et devis (§15, §25)
+@bp.route("/demandes")
+@operational_required
+def my_requests():
+    return render_template("public/requests.html", rows=requests.mine(g.user), STATUS=requests.STATUS,
+                           TYPES=requests.TYPES)
+
+
+@bp.route("/demandes/nouvelle", methods=["GET", "POST"])
+@operational_required
+def new_request():
+    if request.method == "POST":
+        r = requests.create(g.user, request.form, idem_key())
+        flash(f"Demande {r.number} publiée auprès des professionnels de votre zone.", "success")
+        return redirect(url_for("public.request_detail", request_id=r.id))
+    return render_template("public/request_new.html", TYPES=requests.TYPES, stype=request.args.get("type", ""),
+                           brands=referentials.entries("brand"), licenses=referentials.entries("license"),
+                           specializations=referentials.entries("specialization"),
+                           categories=referentials.entries("vehicle_category"), idem=secrets.token_hex(16))
+
+
+@bp.route("/demandes/<request_id>", methods=["GET", "POST"])
+@operational_required
+def request_detail(request_id):
+    r = requests.get_own(g.user, request_id)
     if request.method == "POST":
         action = request.form.get("action")
-        if action == "add":
-            it = Session.get(Item, request.form.get("item_id") or "")
-            if not it or it.establishment_id != est.id:
-                abort(404)
-            line = {"item_id": it.id, "entry_id": request.form.get("entry_id") or None,
-                    "quantity": (request.form.get("quantity") or "1")[:10],
-                    "options": [o for o in request.form.getlist("options") if o][:20],
-                    "notes": (request.form.get("notes") or "")[:255]}
-            orders.price_line(est, line)  # contrôle immédiat (disponibilité, options, quantité)
-            if len(lines) >= MAX_CART_LINES:
-                raise DomainError("Panier plein.")
-            lines.append(line)
-            flash("Ajouté au panier.", "success")
-        elif action == "update":
-            try:
-                i = int(request.form.get("index", -1))
-                lines[i]["quantity"] = (request.form.get("quantity") or "1")[:10]
-                orders.price_line(est, lines[i])
-            except (ValueError, IndexError):
-                abort(400)
-        elif action == "remove":
-            try:
-                lines.pop(int(request.form.get("index", -1)))
-            except (ValueError, IndexError):
-                abort(400)
-        elif action == "clear":
-            lines = []
-        _save_cart(est, lines)
-        return redirect(request.form.get("back") == "page" and url_for("public.establishment", slug=est.slug)
-                        or url_for("public.cart", slug=est.slug))
-    priced, problems = None, []
-    if lines:
-        valid = []
-        for l in lines:
-            try:
-                orders.price_line(est, l)
-                valid.append(l)
-            except DomainError as exc:
-                problems.append(str(exc))
-        if len(valid) != len(lines):
-            _save_cart(est, valid)
-            lines = valid
-        if lines:
-            priced = orders.price_cart(est, lines)
-    return render_template("public/cart.html", est=est, priced=priced, problems=problems,
-                           can_order=accounts.can_order(est))
+        if action == "accept":
+            requests.accept_response(g.user, r.id, request.form.get("response_id"))
+            flash("Réponse acceptée : le professionnel est prévenu.", "success")
+        elif action in ("completed", "cancelled", "rejected"):
+            requests.close(g.user, r.id, action)
+            flash("Demande mise à jour.", "success")
+        return redirect(url_for("public.request_detail", request_id=r.id))
+    resp = requests.responses(r)
+    providers = {x.provider_id: Session.get(User, x.provider_id) for x in resp}
+    quotes = [q for q in requests.quotes_for(g.user) if q.request_id == r.id]
+    return render_template("public/request.html", r=r, responses=resp, providers=providers, quotes=quotes,
+                           STATUS=requests.STATUS, TYPES=requests.TYPES, KINDS=requests.RESPONSE_KINDS,
+                           QSTATUS=requests.QUOTE_STATUS, can_review=r.status in ("accepted", "completed"))
 
 
-@bp.route("/e/<slug>/commander", methods=["GET", "POST"])
-def checkout(slug):
-    est = _est(slug)
-    lines = _cart(est)
-    if not lines:
-        flash("Votre panier est vide.", "info")
-        return redirect(url_for("public.establishment", slug=est.slug))
-    rules = accounts.rules(est)
-    form, quote = request.form, None
+@bp.route("/devis")
+@operational_required
+def quotes():
+    return render_template("public/quotes.html", rows=requests.quotes_for(g.user), QSTATUS=requests.QUOTE_STATUS)
+
+
+@bp.route("/devis/<quote_id>", methods=["GET", "POST"])
+@operational_required
+def quote(quote_id):
+    q = requests.get_quote(g.user, quote_id)
     if request.method == "POST":
-        auth_limiter.check(f"order:{client_ip()}")
-        mode = form.get("mode")
-        delivery = None
-        if mode == "delivery":
-            delivery = {k: form.get(k) for k in ("address", "commune_code", "lat", "lng", "recipient_name",
-                                                 "recipient_phone", "instructions")}
-        if form.get("step") == "estimate" and mode == "delivery":
-            dest = transit.check_destination(est, delivery)
-            priced = orders.price_cart(est, lines, mode, dest)
-            return render_template("public/checkout.html", est=est, rules=rules, priced=priced, form=form,
-                                   quote=priced["quote"], idem=form.get("idem") or new_id("ck_"),
-                                   modes=accounts.MODES, transit_ok=transit.configured(),
-                                   pay_for_mode=orders.PAYMENT_FOR_MODE)
-        data = {"mode": mode, "payment_mode": form.get("payment_mode"), "method": form.get("method"),
-                "customer_name": form.get("customer_name"), "customer_phone": form.get("customer_phone"),
-                "customer_email": form.get("customer_email"), "table_label": form.get("table_label"),
-                "notes": form.get("notes"), "delivery": delivery, "quoted_fee": form.get("quoted_fee"),
-                "lines": lines}
-        order, raw_token, created = orders.create(est, g.get("user"), data, (form.get("idem") or "")[:80])
-        if created:
-            _save_cart(est, [])
-            tracked = dict(session.get("orders") or {})
-            tracked[order.number] = raw_token
-            session["orders"] = dict(list(tracked.items())[-10:])
-        return redirect(url_for("public.track", number=order.number, t=raw_token or None))
-    priced = orders.price_cart(est, lines)
-    return render_template("public/checkout.html", est=est, rules=rules, priced=priced, form={}, quote=quote,
-                           idem=new_id("ck_"), modes=accounts.MODES, transit_ok=transit.configured(),
-                           pay_for_mode=orders.PAYMENT_FOR_MODE)
+        action = request.form.get("action")
+        if g.user.id == q.customer_id:
+            requests.answer_quote(g.user, q.id, action, request.form.get("note", ""))
+            flash("Réponse enregistrée.", "success")
+        elif action == "revise":
+            new = requests.revise_quote(g.user, q.id, request.form)
+            flash(f"Nouvelle proposition {new.number} envoyée.", "success")
+            return redirect(url_for("public.quote", quote_id=new.id))
+        elif action == "send":
+            requests.send_quote(g.user, q.id)
+            flash("Devis envoyé.", "success")
+        elif action == "cancel":
+            requests.cancel_quote(g.user, q.id, request.form.get("note", ""))
+            flash("Devis annulé.", "success")
+        return redirect(url_for("public.quote", quote_id=q.id))
+    return render_template("public/quote.html", q=q, chain=requests.quote_chain(q), events=requests.quote_events(q),
+                           QSTATUS=requests.QUOTE_STATUS, provider=Session.get(User, q.provider_id),
+                           customer=Session.get(User, q.customer_id), is_customer=g.user.id == q.customer_id)
 
 
-# ------------------------------------------------------------------ suivi de commande
-def _tracked(number):
-    raw = request.args.get("t") or request.form.get("t") or (session.get("orders") or {}).get(number)
-    try:
-        order = orders.by_tracking(number, raw, g.get("user"))
-    except NotFound:
-        abort(404)
-    if raw and number not in (session.get("orders") or {}):
-        tracked = dict(session.get("orders") or {})
-        tracked[number] = raw
-        session["orders"] = dict(list(tracked.items())[-10:])
-    return order
+# ------------------------------------------------------------------ évaluations et signalements (§18)
+@bp.route("/evaluer/<context_type>/<context_id>", methods=["GET", "POST"])
+@operational_required
+def review(context_type, context_id):
+    provider_id = trust._context(g.user, context_type, context_id)
+    provider = Session.get(User, provider_id)
+    if request.method == "POST":
+        trust.review(g.user, context_type, context_id, request.form)
+        flash("Merci pour votre évaluation.", "success")
+        return redirect(url_for("public.home"))
+    return render_template("public/review.html", provider=provider, criteria=trust.CRITERIA.get(provider.role, {}),
+                           context_type=context_type, context_id=context_id)
 
 
-@bp.route("/commande/<number>")
-def track(number):
-    order = _tracked(number)
-    from ..services import gpu
-    user = g.get("user")
-    return render_template("public/track.html", order=order, est=order.establishment, labels=orders.LABELS,
-                           events=orders.events(order), proposal=orders.pending_proposal(order),
-                           mission=transit.mission_of(order), mission_labels=transit.STATUS_LABELS,
-                           pending_payment=payments.pending_for_order(order), rating=quality.rating_of(order),
-                           wallet=gpu.balance(user.id) if user and order.customer_user_id == user.id else None,
-                           methods=payments.METHODS)
+@bp.route("/a-evaluer")
+@operational_required
+def to_review():
+    rows = [(ctype, cid, number, Session.get(User, pid)) for ctype, cid, number, pid in trust.reviewable(g.user)]
+    return render_template("public/to_review.html", rows=rows)
 
 
-@bp.route("/commande/<number>/proposition", methods=["POST"])
-def respond_proposal(number):
-    order = _tracked(number)
-    orders.respond(order, request.form.get("decision") == "accept", getattr(g.get("user"), "id", None))
-    flash("Réponse enregistrée.", "success")
-    return redirect(url_for("public.track", number=number))
-
-
-@bp.route("/commande/<number>/annuler", methods=["POST"])
-def cancel(number):
-    order = _tracked(number)
-    orders.cancel_by_customer(order, request.form.get("reason"), getattr(g.get("user"), "id", None))
-    flash("Commande annulée.", "success")
-    return redirect(url_for("public.track", number=number))
-
-
-@bp.route("/commande/<number>/payer", methods=["POST"])
-def pay(number):
-    order = _tracked(number)
-    if request.form.get("method") == "gpu_wallet":
-        if not g.get("user"):
-            abort(403)
-        payments.pay_order_with_wallet(g.user, order)
-        flash("Commande réglée avec votre rémunération GPU.", "success")
-    else:
-        if order.status in ("cancelled", "rejected") or order.payment_status == "paid":
-            raise DomainError("Commande close ou déjà réglée.")
-        payments.cancel_pending_for_order(order)
-        payments.create_order_payment(order, request.form.get("method"))
-        flash("Paiement initialisé : suivez les instructions ci-dessous.", "info")
-    return redirect(url_for("public.track", number=number))
-
-
-@bp.route("/commande/<number>/avis", methods=["POST"])
-def rate(number):
-    order = _tracked(number)
-    quality.rate(order, request.form)
-    flash("Merci pour votre avis !", "success")
-    return redirect(url_for("public.track", number=number))
-
-
-@bp.route("/mes-commandes")
+@bp.route("/signaler", methods=["POST"])
 @login_required
-def my_orders():
-    return render_template("public/my_orders.html", orders=orders.customer_orders(g.user), labels=orders.LABELS,
-                           favorites=quality.favorites(g.user))
+def report():
+    trust.report(g.user, request.form.get("target_type"), request.form.get("target_id"), request.form.get("reason"),
+                 request.form.get("description"))
+    flash("Signalement transmis à l'équipe de modération.", "success")
+    back = request.form.get("back") or ""
+    return redirect(safe_next(back) or url_for("public.home"))
 
 
-@bp.route("/e/<slug>/favori", methods=["POST"])
-@login_required
-def favorite(slug):
-    est = _est(slug)
-    added = quality.toggle_favorite(g.user, est)
-    flash("Ajouté aux favoris." if added else "Retiré des favoris.", "success")
-    return redirect(url_for("public.establishment", slug=est.slug))
+# ------------------------------------------------------------------ médias (§29.14, §32.4)
+def _media_allowed(key, user):
+    bits = key.split("/")
+    if ".." in key or len(bits) != 3:
+        return False
+    folder, entity_id, _name = bits
+    mf = Session.scalar(select(MediaFile).where(MediaFile.storage_key == key))
+    if not mf:
+        return False
+    if user and (mf.owner_id == user.id or access.can_moderate(user)):
+        return True
+    if mf.visibility == "private":
+        return False
+    if folder == "vehicles":
+        v = Session.get(Vehicle, entity_id)
+        return bool(v and v.status in vehicles.PUBLIC and key in (v.public or {}).get("images", []))
+    if folder == "parts":
+        p = Session.get(Part, entity_id)
+        return bool(p and p.status in parts.PUBLIC and key in (p.public or {}).get("images", []))
+    if folder == "shops":
+        s = Session.get(Shop, entity_id)
+        return bool(s and s.status == "active" and key in (s.public or {}).get("images", []))
+    if folder == "profiles":
+        p = Session.scalar(select(Profile).where(Profile.user_id == entity_id))
+        return bool(p and (p.public or {}).get("photo_key") == key)
+    return False
 
 
-# ------------------------------------------------------------------ médias
-@bp.route("/media/<path:key>")
-def media(key):
-    """Images publiques validées ; factures et brouillons réservés aux personnes habilitées."""
-    parts = key.split("/")
-    if ".." in key or len(parts) != 3:
-        abort(404)
-    folder, est_id, _name = parts
-    est = Session.get(Establishment, est_id)
-    if not est:
-        abort(404)
-    user = g.get("user")
-    staff = bool(user and access.permissions(user, est))
-    if folder == "establishments":
-        allowed = key in (est.logo_key, est.cover_key) and (est.status == "published" or staff)
-    elif folder == "items":
-        allowed = staff or access.can_moderate(user) if user else False
-        if not allowed:
-            allowed = any(key in (it.public or {}).get("images", []) for it in
-                          Session.scalars(select(Item).where(Item.establishment_id == est.id, Item.validated_version > 0)))
-    elif folder == "invoices":
-        allowed = bool(user and access.can(user, est, "purchases.manage"))
-    else:
-        allowed = False
-    if not allowed:
-        abort(404)
+def _send(key, private):
     try:
         stream, mimetype = storage.open_stream(key)
     except (DomainError, FileNotFoundError):
@@ -310,8 +423,30 @@ def media(key):
     if stream is None:
         abort(404)
     resp = send_file(stream, mimetype=mimetype)
-    resp.headers["Cache-Control"] = "public, max-age=86400" if folder != "invoices" else "private, no-store"
+    resp.headers["Cache-Control"] = "private, no-store" if private else "public, max-age=86400"
+    resp.headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"
     return resp
+
+
+@bp.route("/media/<path:key>")
+def media(key):
+    """Images publiques validées ; brouillons et pièces justificatives réservés au propriétaire et à la modération."""
+    if not _media_allowed(key, g.get("user")):
+        abort(404)
+    mf = Session.scalar(select(MediaFile).where(MediaFile.storage_key == key))
+    return _send(key, private=mf.visibility == "private" or not _public_now(key))
+
+
+def _public_now(key):
+    return _media_allowed(key, None)
+
+
+@bp.route("/media/t/<path:key>")
+def media_signed(key):
+    """Lien temporaire signé transmis à Y-GPU (§31.4) : aucun accès permanent aux fichiers."""
+    if ".." in key or not media_svc.check_signature(key, request.args.get("exp"), request.args.get("sig")):
+        abort(404)
+    return _send(key, private=True)
 
 
 @bp.route("/sante")
@@ -320,4 +455,4 @@ def health():
     return {"status": "ok"}
 
 
-__all__ = ["payments"]
+__all__ = ["NotFound", "subscriptions"]

@@ -1,0 +1,18 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Validation{% endblock %}
+{% block main %}
+{% call page_head('Demande ' ~ req.request_id, req.entity_type ~ ' · v' ~ req.entity_version ~ ' · ' ~ (owner.display_name if owner else ''), url_for('admin.validations')) %}{{ badge(req.status) }}{% if req.decision %} {{ badge(req.decision) }}{% endif %}{% endcall %}
+<div class="grid g2" style="align-items:start">
+  <div class="card card-body"><h3>Contenu analysé</h3><pre class="mono small" style="white-space:pre-wrap;max-height:520px;overflow:auto">{{ payload | tojson(indent=2) }}</pre></div>
+  <div class="stack">
+    {% for r in results %}<div class="card card-body"><h3>{{ r.coherence_status }} <span class="small muted">confiance {{ '%.0f' % (r.confidence * 100) }} % · {{ r.model_version }} · {{ r.created_at | dt }}</span></h3>
+      {% for f in r.findings %}<div class="small">• <strong>{{ f.category }}</strong> ({{ f.severity }}) — {{ f.description }}</div>{% else %}<p class="small muted">Aucune anomalie relevée.</p>{% endfor %}</div>{% endfor %}
+    {% if req.status not in ('decided', 'stale') %}<div class="card card-body"><h3>Décision</h3><form class="form" method="post" action="{{ url_for('admin.validations') }}">{{ csrf() }}<input type="hidden" name="req_id" value="{{ req.id }}">
+      <textarea name="note" rows="2" maxlength="255" placeholder="Motif communiqué au propriétaire"></textarea>
+      <div class="row"><button class="btn btn-sm" name="decision" value="approved">Approuver</button><button class="btn btn-sm btn-danger" name="decision" value="rejected">Refuser</button>
+      {% if req.status in ('gpu_unavailable', 'dead_letter') %}<button class="btn btn-sm btn-outline" name="action" value="retry">Relancer l'analyse</button>{% endif %}</div></form></div>{% endif %}
+    <div class="card"><div class="card-head"><h3>Versions</h3></div><div class="table-wrap"><table class="table"><tbody>{% for v in versions[:15] %}<tr><td>v{{ v.version_number }}</td><td class="small">{{ v.created_at | dt }}</td><td class="small">{{ 'sensible' if v.sensitive_change else 'mineure' }}</td></tr>{% endfor %}</tbody></table></div></div>
+  </div>
+</div>
+{% endblock %}

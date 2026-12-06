@@ -1,0 +1,13 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, badge, empty %}
+{% block title %}Boutiques{% endblock %}
+{% block main %}
+{% call page_head('Boutiques', (usage.shops_used ~ ' / ' ~ (usage.shop_limit if usage.shop_limit is not none else '∞') ~ ' boutiques actives — forfait ' ~ usage.plan.name) if usage else '') %}
+  {% if not usage or usage.shops_remaining is none or usage.shops_remaining > 0 %}<a class="btn btn-sm" href="{{ url_for('pro.shop_edit') }}"><i class="fa-solid fa-plus"></i> Nouvelle boutique</a>{% endif %}
+{% endcall %}
+{% if rows %}<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Boutique</th><th>Ville</th><th>Statut</th><th>Validation</th><th></th></tr></thead><tbody>
+{% for s in rows %}<tr><td><strong>{{ s.name }}</strong>{% if s.verified_at %} <span class="badge green">vérifiée</span>{% endif %}<div class="small muted">{{ s.address }}</div></td><td>{{ s.city }}</td>
+  <td>{{ badge(s.status) }}</td><td>{{ badge(s.validation_status) }}</td>
+  <td class="right">{% if s.status == 'active' %}<a class="btn btn-sm btn-ghost" href="{{ url_for('public.shop', slug=s.slug) }}">Voir</a>{% endif %}{% if s.status != 'closed' %}<a class="btn btn-sm btn-outline" href="{{ url_for('pro.shop_edit', shop_id=s.id) }}">Gérer</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}{{ empty('fa-store', 'Créez votre première boutique : adresse, position et horaires. Elle sera vérifiée avant d\'être visible.', url_for('pro.shop_edit'), 'Créer une boutique') }}{% endif %}
+{% endblock %}

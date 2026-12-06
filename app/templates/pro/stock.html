@@ -1,0 +1,14 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge, empty %}
+{% block title %}Stocks{% endblock %}
+{% block main %}
+{% call page_head('Stocks par boutique', 'Le stock et le prix sont propres à chaque boutique') %}{% endcall %}
+<div class="chips" style="margin-bottom:1rem"><a class="chip {{ 'active' if not shop_id }}" href="{{ url_for('pro.stock') }}">Toutes</a>{% for s in my_shops %}<a class="chip {{ 'active' if shop_id == s.id }}" href="{{ url_for('pro.stock', boutique=s.id) }}">{{ s.name }}</a>{% endfor %}</div>
+{% if rows %}<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Pièce</th><th>Boutique</th><th class="right">Stock</th><th>Prix</th><th>Statut</th><th>Mouvement rapide</th></tr></thead><tbody>
+{% for p, l in rows %}<tr><td><a href="{{ url_for('pro.part_edit', part_id=p.id) }}">{{ p.name }}</a><div class="small muted">{{ p.manufacturer_reference }}</div></td><td>{{ l.shop.name }}</td>
+  <td class="right"><strong>{{ l.stock_quantity }}</strong>{% if l.alert_threshold and l.stock_quantity <= l.alert_threshold %} <span class="badge red">bas</span>{% endif %}</td>
+  <td>{{ (l.price_override or p.price) | fcfa }}</td><td>{{ badge(l.availability_status) }}</td>
+  <td><form class="row" method="post" action="{{ url_for('pro.part_edit', part_id=p.id) }}">{{ csrf() }}<input type="hidden" name="action" value="stock"><input type="hidden" name="shop_id" value="{{ l.shop_id }}"><input type="hidden" name="idem" value="{{ idem }}-{{ loop.index }}">
+    <select name="kind">{% for k, v in MOVEMENTS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><input name="quantity" inputmode="numeric" size="4" required placeholder="Qté"><button class="btn btn-sm btn-outline">OK</button></form></td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}{{ empty('fa-boxes-stacked', 'Aucune pièce rattachée à une boutique.') }}{% endif %}
+{% endblock %}

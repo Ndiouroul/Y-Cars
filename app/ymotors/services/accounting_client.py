@@ -67,7 +67,7 @@ def call(op, params=None, actor=None):
 
 # ------------------------------------------------------------------ droits
 def can_view(user):
-    """Comptabilité de la plateforme et de tous les établissements : administration et comptabilité Y-Motors."""
+    """Comptabilité de la plateforme et de tous les professionnels : administration et comptabilité Y-Motors."""
     return access.has_role(user, "admin", "accountant")
 
 
@@ -82,19 +82,11 @@ def scope_filters(user, requested):
     return filters
 
 
-def establishment_filters(user, est, requested=None):
-    """Comptabilité propre à un établissement : propriétaire ou poste disposant de « reports.view »."""
-    access.require_perm(user, est, "reports.view")
-    filters = {k: v for k, v in (requested or {}).items() if v and k != "scope_id"}
-    filters["scope_id"] = est.id
-    return filters
-
-
-def owner_filters(user, requested=None):
-    """Vue consolidée d'un propriétaire possédant plusieurs établissements (README 1 §10)."""
-    ids = [e.id for e in access.my_establishments(user) if access.is_owner(user, e)]
-    if not ids:
-        raise DomainError("Aucun établissement dont vous êtes propriétaire.")
+def pro_filters(user, requested=None):
+    """Comptabilité d'un professionnel : ses boutiques et son activité propre ; vue consolidée par défaut."""
+    access.require_perm(user, "accounting.view")
+    from . import business
+    ids = [sid for sid, _ in business.scopes(user)]
     wanted = (requested or {}).get("scope_id")
     filters = {k: v for k, v in (requested or {}).items() if v and k != "scope_id"}
     filters["scope_id"] = wanted if wanted in ids else ids

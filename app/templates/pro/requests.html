@@ -1,0 +1,10 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, badge, empty %}
+{% block title %}Demandes reçues{% endblock %}
+{% block main %}
+{% call page_head('Demandes de votre zone', 'Diffusées selon votre métier, votre ville et votre rayon d\'intervention') %}{% endcall %}
+{% if rows %}<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Demande</th><th>Zone</th><th>Budget</th><th>Statut</th><th>Publiée</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="{{ url_for('pro.request_detail', request_id=r.id) }}"><strong>{{ r.title }}</strong></a><div class="small muted">{{ TYPES[r.service_type] }} · {{ r.number }}</div></td><td>{{ r.city or r.region }}</td>
+  <td class="small">{% if r.budget_max %}≤ {{ r.budget_max | fcfa }}{% endif %}</td><td>{{ badge(r.status) }}</td><td class="small">{{ r.created_at | dt }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}{{ empty('fa-bullhorn', 'Aucune demande ouverte dans votre zone pour le moment.') }}{% endif %}
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Vérifications{% endblock %}
+{% block main %}
+{% call page_head('Vérifications', 'Contrôles humains de l\'équipe Y-Motors — distincts de l\'analyse de cohérence automatique') %}{% endcall %}
+<div class="chips" style="margin-bottom:1rem">{% for b in badges %}<span class="badge green"><i class="fa-solid fa-circle-check"></i> {{ b }}</span>{% else %}<span class="muted small">Aucun badge pour le moment.</span>{% endfor %}</div>
+<div class="grid g2" style="align-items:start">
+  <div class="card"><div class="card-head"><h3>Demander une vérification</h3></div><div class="card-body">
+    <form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}
+      <div class="field"><label>Type</label><select name="type">{% for k, v in types.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      {% if shops %}<div class="field"><label>Boutique (pour « Boutique vérifiée »)</label><select name="shop_id"><option value="">—</option>{% for s in shops %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>{% endif %}
+      <div class="field"><label>Document justificatif (PDF ou image, privé)</label><input type="file" name="document" accept="application/pdf,image/png,image/jpeg,image/webp"></div>
+      <div class="field"><label>Note</label><input name="note" maxlength="255"></div>
+      <button class="btn">Envoyer</button></form>
+    <p class="small muted" style="margin-top:.8rem">Les documents ne sont visibles que par vous et l'équipe de modération.</p></div></div>
+  <div class="card"><div class="card-head"><h3>Mes demandes</h3></div><div class="table-wrap"><table class="table"><tbody>
+    {% for r in rows %}<tr><td>{{ types[r.verification_type] }}<div class="small muted">{{ r.created_at | dt }}{% if r.review_note %} · {{ r.review_note }}{% endif %}</div></td><td class="right">{{ badge(r.status) }}</td></tr>
+    {% else %}<tr><td class="muted">Aucune demande.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}

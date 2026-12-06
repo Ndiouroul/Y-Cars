@@ -41,6 +41,14 @@ def register(app):
     def _pct(value):
         return "—" if value is None else f"{float(value) * 100:.0f} %"
 
+    @app.template_filter("km")
+    def _km(value):
+        return "—" if value in (None, "") else f"{int(value):,}".replace(",", "\u202f") + " km"
+
+    @app.template_filter("thumb")
+    def _thumb(images):
+        return url_for("public.media", key=images[0]) if images else ""
+
     @app.template_filter("initials")
     def _initials(name):
         parts = [p for p in (name or "?").replace("-", " ").split() if p]
@@ -57,6 +65,15 @@ def register(app):
             unread = Session.scalar(select(func.count()).select_from(Notification).where(
                 Notification.user_id == user.id, Notification.read_at.is_(None))) or 0
         roles = access.role_names(user) if user else set()
-        return {"current_user": user, "unread_notifications": unread, "now": utcnow(), "user_roles": roles,
-                "is_staff": bool(roles), "my_establishments": (access.my_establishments(user) if user else []),
-                "ROLES": access.ROLES, "has_any": lambda *names: bool(roles & set(names))}
+        unread_messages = 0
+        if user and user.state == "active":
+            from ..services import messaging
+            unread_messages = messaging.unread_total(user)
+        def user_name(uid):
+            from ..models import User
+            u = Session.get(User, uid) if uid else None
+            return u.display_name if u else "—"
+
+        return {"user_name": user_name, "current_user": user, "unread_notifications": unread, "unread_messages": unread_messages,
+                "now": utcnow(), "user_roles": roles, "is_staff": bool(roles), "ROLES": access.ROLES,
+                "ACCOUNT_ROLES": access.ACCOUNT_ROLES, "has_any": lambda *names: bool(roles & set(names))}

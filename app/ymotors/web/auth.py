@@ -1,8 +1,8 @@
-"""Connexion, inscription client / professionnelle (lien email), activation, mot de passe, appareils,
-notifications et rémunération GPU du compte."""
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
+"""Compte : inscription par rôle (§6.2), vérification d'email, connexion, profil, sécurité, notifications,
+données personnelles, vérifications, jetons d'API et rémunération GPU."""
+from flask import (Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for)
 
-from ..services import identity
+from ..services import access, identity, profiles, referentials
 from ..utils import DomainError
 from .helpers import (auth_limiter, base_url, client_ip, login_account_limiter, login_ip_limiter, login_required,
                       safe_next)
@@ -18,11 +18,12 @@ def login_session(user):
 
 
 def home_for(user):
-    from ..services import access, accounts
-    if access.is_staff(user):
+    if user.state == "profile_incomplete":
+        return url_for("auth.profile")
+    if access.is_staff(user) and not user.is_pro:
         return url_for("admin.home")
-    if accounts.accounts_of(user) or access.my_establishments(user):
-        return url_for("pro.home")
+    if user.is_pro:
+        return url_for("pro.dashboard")
     return url_for("public.home")
 
 
@@ -62,25 +63,43 @@ def logout():
 
 @bp.route("/inscription", methods=["GET", "POST"])
 def signup():
-    """Compte client (ou professionnel avec ?pro=1) : email → lien de validation → identifiants choisis."""
-    from ..services import referentials
-    pro_mode = request.values.get("pro") == "1"
+    """Étape 1 (§6.2) : type de compte, email, nom d'utilisateur, mot de passe → lien de vérification."""
+    if g.user:
+        return redirect(home_for(g.user))
     if request.method == "POST":
         auth_limiter.check(f"signup:{client_ip()}")
-        pro = None
-        if pro_mode:
-            pro = {"name": request.form.get("business_name"), "seller_class": request.form.get("seller_class"),
-                   "activity_codes": request.form.getlist("activity_codes"), "legal_id": request.form.get("legal_id"),
-                   "phone": request.form.get("phone")}
-        identity.start_signup(request.form.get("email"), request.form.get("first_name"),
-                              request.form.get("last_name"), base_url(), pro=pro)
+        if request.form.get("terms") != "1":
+            raise DomainError("Acceptez les conditions d'utilisation.")
+        identity.register(request.form.get("email"), request.form.get("username"), request.form.get("password"),
+                          request.form.get("password2"), request.form.get("role"), base_url())
         return render_template("auth/check_email.html", signup=True)
-    return render_template("auth/signup.html", pro=pro_mode, seller_classes=referentials.SELLER_CLASSES,
-                           activities=referentials.activities(), families=referentials.FAMILIES)
+    return render_template("auth/signup.html", roles=access.ACCOUNT_ROLES, role=request.args.get("role", ""))
+
+
+@bp.route("/verification/<token>")
+def verify(token):
+    auth_limiter.check(f"verify:{client_ip()}")
+    try:
+        user = identity.verify_email(token)
+    except DomainError as exc:
+        return render_template("auth/link_invalid.html", message=str(exc), resend=True), 400
+    login_session(user)
+    flash("Adresse email vérifiée. Complétez maintenant votre profil.", "success")
+    return redirect(url_for("auth.profile"))
+
+
+@bp.route("/verification/renvoyer", methods=["GET", "POST"])
+def resend():
+    if request.method == "POST":
+        auth_limiter.check(f"resend:{client_ip()}")
+        identity.resend_verification(request.form.get("identifier"), base_url())
+        return render_template("auth/check_email.html", signup=True)
+    return render_template("auth/forgot.html", resend=True)
 
 
 @bp.route("/activation/<token>", methods=["GET", "POST"])
 def activate(token):
+    """Comptes d'exploitation invités (administration, modération, comptabilité, support)."""
     try:
         _, user = identity.get_activation(token)
     except DomainError as exc:
@@ -120,11 +139,61 @@ def reset(token):
     return render_template("auth/reset.html")
 
 
-@bp.route("/compte", endpoint="profile")
+# ------------------------------------------------------------------ profil (§6.4, §7)
+@bp.route("/compte/profil", methods=["GET", "POST"])
+@login_required
+def profile():
+    user = g.user
+    if request.method == "POST":
+        was_incomplete = user.state == "profile_incomplete"
+        profiles.update(user, request.form, request.files)
+        if was_incomplete and user.state == "active":
+            flash("Profil complété : votre compte est actif.", "success")
+            return redirect(home_for(user))
+        missing = profiles.missing(user)
+        flash("Profil enregistré." + (f" Il manque : {', '.join(missing)}." if missing else ""),
+              "success" if not missing else "info")
+        return redirect(url_for("auth.profile"))
+    return render_template("auth/profile.html", profile=profiles.get(user), missing=profiles.missing(user),
+                           completion=profiles.completion(user), visibility=profiles.VISIBILITY,
+                           availability=profiles.AVAILABILITY, specializations=referentials.entries("specialization"),
+                           licenses=referentials.entries("license"),
+                           vehicle_categories=referentials.entries("vehicle_category"))
+
+
+@bp.route("/compte/cv", methods=["GET", "POST"])
+@login_required
+def cv():
+    """Expériences et formations (§7.1, §7.2) : alimentent le CV dynamique public après validation."""
+    user = g.user
+    access.require_perm(user, "cv.manage")
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "experience":
+            profiles.save_experience(user, request.form, request.form.get("id") or None)
+            flash("Expérience enregistrée.", "success")
+        elif action == "delete_experience":
+            profiles.delete_experience(user, request.form.get("id"))
+            flash("Expérience supprimée.", "success")
+        elif action == "training":
+            profiles.save_training(user, request.form, request.form.get("id") or None)
+            flash("Formation enregistrée.", "success")
+        elif action == "delete_training":
+            profiles.delete_training(user, request.form.get("id"))
+            flash("Formation supprimée.", "success")
+        return redirect(url_for("auth.cv"))
+    edit_exp = request.args.get("exp")
+    edit_trn = request.args.get("trn")
+    exps, trns = profiles.experiences(user.id), profiles.trainings(user.id)
+    return render_template("auth/cv.html", experiences=exps, trainings=trns,
+                           edit_exp=next((e for e in exps if e.id == edit_exp), None),
+                           edit_trn=next((t for t in trns if t.id == edit_trn), None),
+                           levels=referentials.entries("training_level"))
+
+
 @bp.route("/compte/securite", methods=["GET", "POST"])
+@login_required
 def security():
-    if not g.user:
-        return redirect(url_for("auth.login", next=request.path))
     if request.method == "POST":
         action = request.form.get("action")
         if action == "password":
@@ -134,8 +203,53 @@ def security():
         elif action == "revoke":
             identity.revoke_session(g.user, request.form.get("session_id"))
             flash("Appareil déconnecté.", "success")
+        elif action == "token":
+            _, raw = identity.issue_api_token(g.user, request.form.get("name"))
+            # Affiché une seule fois dans la réponse (jamais dans un flash : il transiterait par le cookie).
+            from ..db import Session
+            Session.commit()
+            return render_template("auth/security.html", sessions=identity.sessions(g.user),
+                                   current_sid=session.get("sid"), tokens=identity.api_tokens(g.user), new_token=raw)
+        elif action == "revoke_token":
+            identity.revoke_api_token(g.user, request.form.get("token_id"))
+            flash("Jeton révoqué.", "success")
+        elif action == "delete":
+            profiles.delete_account(g.user, request.form.get("password"))
+            from ..db import Session
+            Session.commit()
+            session.clear()
+            flash("Votre compte a été supprimé et vos données personnelles anonymisées.", "success")
+            return redirect(url_for("public.home"))
         return redirect(url_for("auth.security"))
-    return render_template("auth/security.html", sessions=identity.sessions(g.user), current_sid=session.get("sid"))
+    return render_template("auth/security.html", sessions=identity.sessions(g.user), current_sid=session.get("sid"),
+                           tokens=identity.api_tokens(g.user))
+
+
+@bp.route("/compte/donnees.json")
+@login_required
+def export():
+    data = profiles.export_data(g.user)
+    return Response(data, mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=mes-donnees-ymotors.json"})
+
+
+@bp.route("/compte/verifications", methods=["GET", "POST"])
+@login_required
+def verifications():
+    from sqlalchemy import select
+    from ..db import Session
+    from ..models import VerificationRecord
+    from ..services import shops, trust
+    if request.method == "POST":
+        trust.request_verification(g.user, request.form.get("type"), request.files, request.form.get("note"),
+                                   request.form.get("shop_id") or None)
+        flash("Demande de vérification envoyée à l'équipe Y-Motors.", "success")
+        return redirect(url_for("auth.verifications"))
+    rows = Session.scalars(select(VerificationRecord).where(VerificationRecord.user_id == g.user.id)
+                           .order_by(VerificationRecord.created_at.desc())).all()
+    return render_template("auth/verifications.html", rows=rows, types=trust.VERIFICATIONS,
+                           shops=shops.mine(g.user) if g.user.role in ("dealer", "parts_seller") else [],
+                           badges=trust.badges(g.user))
 
 
 @bp.route("/compte/notifications", methods=["GET", "POST"])

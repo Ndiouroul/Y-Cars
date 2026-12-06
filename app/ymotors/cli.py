@@ -16,7 +16,7 @@ def register_cli(app):
 
     @group.command("seed")
     def seed_cmd():
-        """Crée des établissements de démonstration (jamais en production)."""
+        """Crée les comptes, boutiques et annonces de démonstration (jamais en production)."""
         if app.config.get("ENV") == "production":
             raise click.ClickException("Interdit en production.")
         from .seed import seed_demo

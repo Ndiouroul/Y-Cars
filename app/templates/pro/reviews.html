@@ -1,0 +1,14 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, stars, empty %}
+{% block title %}Évaluations{% endblock %}
+{% block main %}
+{% call page_head('Évaluations reçues', (rating.count ~ ' avis · moyenne ' ~ rating.avg) if rating.count else 'Aucun avis') %}{% endcall %}
+{% if rating.count %}
+<div class="grid g2" style="align-items:start">
+  <div class="card card-body"><h3>{{ stars(rating.avg) }} {{ rating.avg }} / 5</h3><dl class="kv">{% for code, label in criteria.items() %}<dt>{{ label }}</dt><dd>{{ rating.criteria.get(code, '—') }}</dd>{% endfor %}</dl></div>
+  <div class="card card-body"><h3>Répartition</h3><dl class="kv">{% for n, c in rating.distribution.items() %}<dt>{{ n }} ★</dt><dd><span class="meter" style="display:inline-block;width:120px"><i style="width:{{ 100 * c / rating.count }}%"></i></span> {{ c }}</dd>{% endfor %}</dl></div>
+</div>
+<div class="card" style="margin-top:1rem"><div class="table-wrap"><table class="table"><tbody>{% for r in rating.reviews %}<tr><td><strong>{{ r.rating }}/5</strong></td><td>{{ r.comment }}<div class="small muted">{{ r.created_at | dt('%d/%m/%Y') }} · {{ r.context_type }}</div></td></tr>{% endfor %}</tbody></table></div></div>
+<p class="small muted">Un avis abusif peut être signalé à la modération depuis votre profil public.</p>
+{% else %}{{ empty('fa-star', 'Les évaluations arrivent après une réservation terminée, un devis accepté ou une demande conclue.') }}{% endif %}
+{% endblock %}

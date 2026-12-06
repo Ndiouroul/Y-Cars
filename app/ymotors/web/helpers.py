@@ -57,9 +57,12 @@ def client_ip():
 
 
 def safe_next(target):
-    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
-        return target
-    return None
+    """Chemin interne uniquement : refuse « //hôte », « /\\hôte », schémas et caractères de contrôle."""
+    if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return None
+    if any(ord(c) < 32 or ord(c) == 127 for c in target):
+        return None
+    return target
 
 
 def idem_key():

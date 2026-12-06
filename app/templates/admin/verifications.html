@@ -1,0 +1,11 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Vérifications{% endblock %}
+{% block main %}
+{% call page_head('Vérifications humaines', 'Badges de confiance — un modérateur ne vérifie jamais son propre compte') %}{% endcall %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Compte</th><th>Type</th><th>Justificatif</th><th>Statut</th><th>Décision</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ users[r.user_id].display_name if r.user_id in users }}<div class="small muted">{{ r.created_at | dt }}</div></td><td>{{ types.get(r.verification_type, r.verification_type) }}{% if r.note %}<div class="small">{{ r.note }}</div>{% endif %}</td>
+  <td>{% if r.document_key %}<a href="{{ url_for('public.media', key=r.document_key) }}" target="_blank" rel="noopener">Ouvrir</a>{% else %}—{% endif %}</td><td>{{ badge(r.status) }}{% if r.review_note %}<div class="small muted">{{ r.review_note }}</div>{% endif %}</td>
+  <td>{% if r.status == 'pending' %}<form class="row" method="post">{{ csrf() }}<input type="hidden" name="rec_id" value="{{ r.id }}"><input name="note" maxlength="255" placeholder="Note"><button class="btn btn-sm" name="status" value="verified">Valider</button><button class="btn btn-sm btn-danger" name="status" value="rejected">Refuser</button></form>{% endif %}</td></tr>
+{% else %}<tr><td class="muted">Aucune demande.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

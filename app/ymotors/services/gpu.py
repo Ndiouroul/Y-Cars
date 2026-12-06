@@ -3,7 +3,7 @@
 - l'utilisateur déclare les GPU de sa machine qu'il met à disposition de Workshop Cloud ;
 - seules les contributions reconnues par Workshop Cloud (appel serveur à serveur authentifié,
   référence unique = idempotence) créditent le compte de rémunération ;
-- ce compte est distinct de la comptabilité métier ; il peut régler une commande ou être retiré
+- ce compte est distinct de la comptabilité métier ; il peut régler un forfait ou des frais de publication, ou être retiré
   (Wave / Orange Money) ; un retrait échoué est intégralement recrédité.
 """
 from decimal import Decimal
@@ -18,7 +18,7 @@ from . import access, settings
 from .common import audit, emit, notify
 
 WITHDRAWAL_METHODS = {"wave": "Wave", "orange_money": "Orange Money"}
-KINDS = {"contribution": "Contribution GPU", "payment_deduction": "Paiement (commande, package, relevé IA)",
+KINDS = {"contribution": "Contribution GPU", "payment_deduction": "Paiement (forfait, frais de publication)",
          "withdrawal": "Retrait", "withdrawal_reversal": "Retrait échoué (recrédité)", "refund": "Remboursement"}
 
 

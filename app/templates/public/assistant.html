@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf %}
+{% block title %}Assistant Y-Motors{% endblock %}
+{% block content %}
+<div class="container" style="padding:1.5rem 0 3rem">
+  <div class="assistant-layout">
+    <aside class="card card-body">
+      <form method="post" action="{{ url_for('public.assistant_page') }}">{{ csrf() }}<input type="hidden" name="action" value="new"><button class="btn btn-block btn-sm"><i class="fa-solid fa-plus"></i> Nouvelle conversation</button></form>
+      <div class="side-nav" style="margin-top:.8rem">{% for c in history %}<a class="{{ 'active' if conv and conv.id == c.id }}" href="{{ url_for('public.assistant_page', conv_id=c.id) }}"><i class="fa-regular fa-message"></i>{{ c.title }}</a>{% else %}<span class="small muted">Aucune conversation.</span>{% endfor %}</div>
+      <p class="small muted" style="margin-top:1rem">L'assistant est distinct de la messagerie : il n'envoie rien aux professionnels. Les résultats affichés sont les annonces publiées réelles de Y-Motors.</p>
+    </aside>
+    <section class="card">
+      <div class="card-head"><h3><i class="fa-solid fa-wand-magic-sparkles"></i> {{ conv.title if conv else 'Assistant Y-Motors' }}</h3></div>
+      <div class="chat" id="chat">
+        {% if not msgs %}<div class="bubble them">Bonjour ! Décrivez ce que vous cherchez : un véhicule à acheter ou à louer, une pièce, un chauffeur ou un mécanicien. Exemple : « {{ suggestions[0] }} ».</div>{% endif %}
+        {% for m in msgs if m.role != 'system' %}
+        <div class="bubble {{ 'me' if m.role == 'user' else 'them' }}">{{ m.content | nl2br }}
+          {% if m.results and m.results.get('items') %}<div class="ai-results">{% for it in m.results['items'] %}
+            <a class="ai-item" href="{{ it.url if it.url.startswith('/') and not it.url.startswith('//') else '#' }}"><strong>{{ it.title }}</strong>
+              <span class="small muted">{% if it.price %}{{ it.price | fcfa }} · {% endif %}{{ it.year or it.reference or it.headline or '' }}{% if it.city %} · {{ it.city }}{% endif %}{% if it.shop %} · {{ it.shop }}{% endif %}</span></a>{% endfor %}
+            {% if m.results.total > m.results['items'] | length %}<a class="small" href="{{ url_for('public.results', domain=m.results.domain, **m.results.criteria) }}">Voir les {{ m.results.total }} résultats</a>{% endif %}</div>{% endif %}
+          <div class="small muted">{{ m.created_at | dt('%H:%M') }}{% if m.engine == 'local' %} · mode local{% endif %}</div></div>
+        {% endfor %}
+      </div>
+      <form class="chat-form" method="post" action="{{ url_for('public.assistant_page', conv_id=conv.id if conv else None) }}">{{ csrf() }}
+        <input name="message" required maxlength="2000" placeholder="Votre message…" autocomplete="off" class="grow"><button class="btn"><i class="fa-regular fa-paper-plane"></i></button></form>
+      {% if not msgs %}<div class="chips" style="padding:0 1rem 1rem">{% for s in suggestions %}<form method="post" action="{{ url_for('public.assistant_page', conv_id=conv.id if conv else None) }}">{{ csrf() }}<input type="hidden" name="message" value="{{ s }}"><button class="chip">{{ s }}</button></form>{% endfor %}</div>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

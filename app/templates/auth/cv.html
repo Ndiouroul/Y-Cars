@@ -1,0 +1,45 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, empty %}
+{% block title %}Expériences et formations{% endblock %}
+{% block main %}
+{% call page_head('Expériences et formations', 'Alimentent votre CV public après validation. Les numéros des employeurs ne sont jamais publiés.') %}{% endcall %}
+<div class="grid g2" style="align-items:start">
+<div>
+  <div class="card"><div class="card-head"><h3>Expériences professionnelles</h3></div>
+    <ul class="timeline" style="padding:0 1rem">{% for e in experiences %}
+      <li><div class="grow"><strong>{{ e.position }}</strong> — {{ e.employer_name }}<div class="small muted">{{ e.start_date.strftime('%m/%Y') }} → {{ e.end_date.strftime('%m/%Y') if e.end_date else 'aujourd\'hui' }}{% if e.responsible %} · responsable : {{ e.responsible }}{% endif %}</div>
+        {% if e.description %}<div class="small">{{ e.description | nl2br }}</div>{% endif %}{% if e.departure_reason %}<div class="small muted">Départ : {{ e.departure_reason }}</div>{% endif %}</div>
+        <div class="row"><a class="btn btn-sm btn-outline" href="{{ url_for('auth.cv', exp=e.id) }}">Modifier</a>
+        <form method="post" data-confirm="Supprimer cette expérience ?">{{ csrf() }}<input type="hidden" name="action" value="delete_experience"><input type="hidden" name="id" value="{{ e.id }}"><button class="btn btn-sm btn-ghost"><i class="fa-solid fa-trash"></i></button></form></div></li>
+    {% else %}<li class="muted">Aucune expérience.</li>{% endfor %}</ul></div>
+  <div class="card" style="margin-top:1rem"><div class="card-head"><h3>{{ 'Modifier l\'expérience' if edit_exp else 'Ajouter une expérience' }}</h3></div><div class="card-body">
+    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="experience"><input type="hidden" name="id" value="{{ edit_exp.id if edit_exp }}">
+      <div class="grid g2"><div class="field"><label>Employeur *</label><input name="employer_name" required maxlength="120" value="{{ edit_exp.employer_name if edit_exp }}"></div>
+        <div class="field"><label>Poste *</label><input name="position" required maxlength="120" value="{{ edit_exp.position if edit_exp }}"></div></div>
+      <div class="grid g2"><div class="field"><label>Téléphone de l'employeur (privé)</label><input name="employer_phone" inputmode="tel" value="{{ edit_exp.employer_phone if edit_exp }}"></div>
+        <div class="field"><label>Responsable</label><input name="responsible" maxlength="120" value="{{ edit_exp.responsible if edit_exp }}"></div></div>
+      <div class="grid g2"><div class="field"><label>Début *</label><input type="date" name="start_date" required value="{{ edit_exp.start_date if edit_exp }}"></div>
+        <div class="field"><label>Fin (vide = poste actuel)</label><input type="date" name="end_date" value="{{ edit_exp.end_date if edit_exp and edit_exp.end_date }}"></div></div>
+      <div class="field"><label>Raison du départ</label><input name="departure_reason" maxlength="255" value="{{ edit_exp.departure_reason if edit_exp }}"></div>
+      <div class="field"><label>Description</label><textarea name="description" rows="3" maxlength="3000">{{ edit_exp.description if edit_exp }}</textarea></div>
+      <button class="btn">Enregistrer</button></form></div></div>
+</div>
+<div>
+  <div class="card"><div class="card-head"><h3>Formations</h3></div>
+    <ul class="timeline" style="padding:0 1rem">{% for t in trainings %}
+      <li><div class="grow"><strong>{{ t.title }}</strong>{% if t.level %} <span class="badge gray">{{ t.level }}</span>{% endif %}<div class="small muted">{{ t.start_date.strftime('%m/%Y') }} → {{ t.end_date.strftime('%m/%Y') if t.end_date else 'en cours' }}</div>
+        {% if t.description %}<div class="small">{{ t.description | nl2br }}</div>{% endif %}</div>
+        <div class="row"><a class="btn btn-sm btn-outline" href="{{ url_for('auth.cv', trn=t.id) }}">Modifier</a>
+        <form method="post" data-confirm="Supprimer cette formation ?">{{ csrf() }}<input type="hidden" name="action" value="delete_training"><input type="hidden" name="id" value="{{ t.id }}"><button class="btn btn-sm btn-ghost"><i class="fa-solid fa-trash"></i></button></form></div></li>
+    {% else %}<li class="muted">Aucune formation.</li>{% endfor %}</ul></div>
+  <div class="card" style="margin-top:1rem"><div class="card-head"><h3>{{ 'Modifier la formation' if edit_trn else 'Ajouter une formation' }}</h3></div><div class="card-body">
+    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="training"><input type="hidden" name="id" value="{{ edit_trn.id if edit_trn }}">
+      <div class="field"><label>Intitulé *</label><input name="title" required maxlength="160" value="{{ edit_trn.title if edit_trn }}"></div>
+      <div class="field"><label>Niveau</label><select name="level"><option value="">—</option>{% for l in levels %}<option value="{{ l.name }}" {{ 'selected' if edit_trn and edit_trn.level == l.name }}>{{ l.name }}</option>{% endfor %}</select></div>
+      <div class="grid g2"><div class="field"><label>Début *</label><input type="date" name="start_date" required value="{{ edit_trn.start_date if edit_trn }}"></div>
+        <div class="field"><label>Fin</label><input type="date" name="end_date" value="{{ edit_trn.end_date if edit_trn and edit_trn.end_date }}"></div></div>
+      <div class="field"><label>Description</label><textarea name="description" rows="3" maxlength="3000">{{ edit_trn.description if edit_trn }}</textarea></div>
+      <button class="btn">Enregistrer</button></form></div></div>
+</div>
+</div>
+{% endblock %}

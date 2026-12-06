@@ -1,0 +1,104 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge, validation_box %}
+{% from "pro/_field.html" import dyn_field %}
+{% block title %}{{ v.name if v else 'Nouveau véhicule' }}{% endblock %}
+{% block main %}
+{% call page_head(v.name if v else 'Nouveau véhicule', (STATUS[v.status] ~ ' · version ' ~ v.version) if v else 'Commencez par les informations générales', url_for('pro.vehicle_list')) %}
+  {% if v and v.status in ('published', 'reserved', 'rented') %}<a class="btn btn-sm btn-outline" href="{{ url_for('public.vehicle', vehicle_id=v.id) }}">Voir l'annonce</a>{% endif %}
+{% endcall %}
+{% if v %}{{ validation_box(validation, results) }}
+  {% if v.status == 'published' and v.validation_status in ('pending', 'review') %}<div class="notice small">Modification en cours de validation : l'annonce publique conserve la version validée précédente.</div>{% endif %}
+  {% if v.status_reason %}<div class="notice small">{{ v.status_reason }}</div>{% endif %}{% endif %}
+<div class="tabs">
+  {% for k, label in SECTIONS.items() %}{% set st = (v.sections or {}).get(k, 'pending') if v else 'pending' %}
+  <a class="{{ 'active' if section == k }}" href="{{ url_for('pro.vehicle_edit', vehicle_id=v.id, section=k) if v else '#' }}">{{ loop.index }}. {{ label }} <span class="badge {{ 'green' if st == 'validated' else 'amber' if st == 'in_progress' else 'gray' }}">{{ SECTION_STATES[st] }}</span></a>{% endfor %}
+  {% if v %}<a class="{{ 'active' if section == 'shops' }}" href="{{ url_for('pro.vehicle_edit', vehicle_id=v.id, section='shops') }}">Boutiques</a>
+  <a class="{{ 'active' if section == 'history' }}" href="{{ url_for('pro.vehicle_edit', vehicle_id=v.id, section='history') }}">Historique</a>
+  <a class="{{ 'active' if section == 'actions' }}" href="{{ url_for('pro.vehicle_edit', vehicle_id=v.id, section='actions') }}">Publication & statut</a>{% endif %}
+</div>
+<div class="card card-body">
+{% if section == 'general' %}
+  <form class="form" method="post" action="{{ url_for('pro.vehicle_edit', vehicle_id=v.id) if v else url_for('pro.vehicle_new') }}">{{ csrf() }}<input type="hidden" name="action" value="section"><input type="hidden" name="section" value="general">
+    <div class="grid g3">
+      <div class="field"><label>Type de véhicule *</label><select name="category" required>{% for c in categories %}<option value="{{ c.code }}" {{ 'selected' if v and v.category == c.code }}>{{ c.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Marque *</label><select name="brand" required data-brand-select><option value="">—</option>{% for b in brands %}<option value="{{ b.name }}" data-code="{{ b.code }}" {{ 'selected' if v and v.brand == b.name }}>{{ b.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Modèle *</label><input name="model" required maxlength="80" list="model-list" value="{{ v.model if v }}"><datalist id="model-list" data-models='{{ models | tojson }}'></datalist></div></div>
+    <div class="grid g3">
+      <div class="field"><label>Version / finition</label><input name="version_name" maxlength="80" value="{{ v.version_name if v }}"></div>
+      <div class="field"><label>Année de fabrication *</label><input name="manufacture_year" inputmode="numeric" maxlength="4" required value="{{ v.manufacture_year if v and v.manufacture_year }}"></div>
+      <div class="field"><label>Mise en circulation</label><input name="registration_year" inputmode="numeric" maxlength="4" value="{{ v.registration_year if v and v.registration_year }}"></div></div>
+    <div class="grid g4">
+      <div class="field"><label>Couleur</label><input name="color" maxlength="40" value="{{ v.color if v }}"></div>
+      <div class="field"><label>Carrosserie</label><input name="body_type" maxlength="40" value="{{ v.body_type if v }}"></div>
+      <div class="field"><label>Portes</label><input name="doors" inputmode="numeric" value="{{ v.doors if v and v.doors is not none }}"></div>
+      <div class="field"><label>Places</label><input name="seats" inputmode="numeric" value="{{ v.seats if v and v.seats is not none }}"></div></div>
+    <div class="field"><label>Description *</label><textarea name="description" rows="5" maxlength="5000" required>{{ v.description if v }}</textarea></div>
+    <div class="field"><label>Mode commercial *</label><div class="row">{% for k, lbl in MODES.items() %}<label class="opt"><input type="radio" name="commercial_mode" value="{{ k }}" {{ 'checked' if (v and v.commercial_mode == k) or (not v and k == 'sale') }}> {{ lbl }}</label>{% endfor %}</div></div>
+    <div class="grid g3">
+      <div class="field"><label>Prix de vente (FCFA)</label><input name="sale_price" inputmode="numeric" value="{{ v.sale_price | int if v and v.sale_price }}"></div>
+      <div class="field"><label>Location par jour (FCFA)</label><input name="rental_price" inputmode="numeric" value="{{ v.rental_price | int if v and v.rental_price }}"></div>
+      <div class="field"><label>Durée minimale (jours)</label><input name="rental_min_days" type="number" min="1" max="365" value="{{ v.rental_min_days if v else 1 }}"></div></div>
+    <div class="field"><label>Conditions de location</label><textarea name="rental_conditions" rows="2" maxlength="2000">{{ v.rental_conditions if v }}</textarea></div>
+    <button class="btn">Enregistrer et continuer</button></form>
+{% elif section == 'technical' %}
+  <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="section"><input type="hidden" name="section" value="technical">
+    <div class="grid g3">{% for f in tech_fields %}{{ dyn_field('tech', f, v.technical) }}{% endfor %}</div>
+    <button class="btn">Enregistrer et continuer</button></form>
+{% elif section == 'condition' %}
+  <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="section"><input type="hidden" name="section" value="condition">
+    <div class="grid g3">
+      {% if usage_unit == 'hours' %}<div class="field"><label>Heures de fonctionnement *</label><input name="operating_hours" inputmode="numeric" value="{{ v.operating_hours if v.operating_hours is not none }}"></div>{% endif %}
+      <div class="field"><label>Kilométrage{{ ' *' if usage_unit != 'hours' }}</label><input name="mileage" inputmode="numeric" value="{{ v.mileage if v.mileage is not none }}"></div>
+      {% for f in cond_fields %}{{ dyn_field('cond', f, v.condition) }}{% endfor %}</div>
+    <button class="btn">Enregistrer et continuer</button></form>
+{% elif section == 'photos' %}
+  <form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="section"><input type="hidden" name="section" value="photos">
+    {% if v.images %}<p class="small muted">La première photo est la photo principale. Glissez pour réordonner ou choisissez la principale.</p>
+    <div class="thumbs" data-sortable>{% for k in v.images %}<div class="thumb" data-key="{{ k }}"><img src="{{ url_for('public.media', key=k) }}" alt="">
+      <label class="small"><input type="radio" name="primary" value="{{ k }}" {{ 'checked' if loop.first }}> principale</label><label class="small"><input type="checkbox" name="remove_image" value="{{ k }}"> retirer</label></div>{% endfor %}</div>
+    <input type="hidden" name="order" value="{{ v.images | join(',') }}" data-order>
+    <div class="grid g2"><div class="field"><label>Remplacer la photo</label><select name="replace_key"><option value="">—</option>{% for k in v.images %}<option value="{{ k }}">Photo {{ loop.index }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Nouvelle image</label><input type="file" name="replacement" accept="image/png,image/jpeg,image/webp"></div></div>{% endif %}
+    <div class="field"><label>Ajouter des photos</label><input type="file" name="images" multiple accept="image/png,image/jpeg,image/webp"></div>
+    <button class="btn">Enregistrer</button></form>
+{% elif section == 'shops' %}
+  <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="shops">
+    <p class="small muted">Chaque boutique publiée consomme un emplacement du quota de cette boutique.</p>
+    {% set linked = {} %}{% for l in v.shop_links %}{% set _ = linked.update({l.shop_id: l}) %}{% endfor %}
+    {% for s in my_shops %}<div class="row" style="gap:1rem;align-items:center;padding:.3rem 0"><label class="opt grow"><input type="checkbox" name="shop_ids" value="{{ s.id }}" {{ 'checked' if s.id in linked }}> {{ s.name }} {{ badge(s.status) }}</label>
+      <input name="price_{{ s.id }}" inputmode="numeric" placeholder="Prix spécifique (facultatif)" value="{{ linked[s.id].price_override | int if s.id in linked and linked[s.id].price_override }}"></div>
+    {% else %}<p class="muted">Créez d'abord une boutique.</p>{% endfor %}
+    <button class="btn">Enregistrer</button></form>
+  {% for l in v.shop_links %}<form class="row" method="post" style="margin-top:.6rem">{{ csrf() }}<input type="hidden" name="action" value="shop_availability"><input type="hidden" name="shop_id" value="{{ l.shop_id }}">
+    <span class="grow">{{ l.shop.name }} — disponibilité en boutique</span><select name="status">{% for k in ('available', 'reserved', 'sold', 'unavailable') %}<option value="{{ k }}" {{ 'selected' if l.availability_status == k }}>{{ k }}</option>{% endfor %}</select><button class="btn btn-sm btn-outline">OK</button></form>{% endfor %}
+{% elif section == 'history' %}
+  <ul class="timeline">{% for h in history %}<li><div><strong>{{ HISTORY_KINDS[h.kind] }}</strong> · {{ h.event_date.strftime('%d/%m/%Y') }}{% if h.mileage %} · {{ h.mileage | km }}{% endif %} {{ badge('verified' if h.source == 'verified' else 'none') }}
+    <div class="small">{{ h.description }}</div>{% if h.document_key %}<a class="small" href="{{ url_for('public.media', key=h.document_key) }}">Justificatif</a>{% endif %}</div></li>{% else %}<li class="muted">Aucun événement.</li>{% endfor %}</ul>
+  <form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="history">
+    <div class="grid g3"><div class="field"><label>Type</label><select name="kind">{% for k, lbl in HISTORY_KINDS.items() if k != 'listing' %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Date</label><input type="date" name="event_date" required></div><div class="field"><label>Kilométrage</label><input name="mileage" inputmode="numeric"></div></div>
+    <div class="field"><label>Description</label><textarea name="description" rows="2" maxlength="2000" required></textarea></div>
+    <div class="field"><label>Justificatif (privé)</label><input type="file" name="document" accept="application/pdf,image/png,image/jpeg,image/webp"></div>
+    <button class="btn btn-sm">Ajouter (déclaratif)</button></form>
+{% elif section == 'actions' %}
+  <div class="grid g2" style="align-items:start">
+    <div>
+      {% if v.status in ('draft', 'incomplete', 'validation_failed') %}
+      <form method="post">{{ csrf() }}<input type="hidden" name="action" value="submit"><button class="btn">Soumettre à la validation</button></form>
+      <p class="small muted">Les quatre formulaires doivent être validés.</p>{% endif %}
+      {% if v.status in ('published', 'reserved', 'rented', 'unavailable') %}<p class="small muted">Une modification sensible d'une annonce publiée est automatiquement soumise à la validation ; la version publiée reste affichée jusqu'à la décision.</p>{% endif %}
+      {% if v.status == 'approved' %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="publish"><button class="btn">Publier l'annonce</button></form><p class="small muted">Consomme un emplacement de forfait par boutique et génère les frais de publication de la période.</p>{% endif %}
+      {% if transitions %}<h3 style="margin-top:1rem">Changer le statut</h3><form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="status">
+        <select name="status">{% for t in transitions %}<option value="{{ t }}">{{ STATUS[t] }}</option>{% endfor %}</select><input name="reason" maxlength="255" placeholder="Motif (facultatif)"><button class="btn btn-sm btn-outline">Appliquer</button></form>{% endif %}
+    </div>
+    {% if v.status in ('published', 'reserved') and v.commercial_mode in ('sale', 'both') %}
+    <div class="card card-body"><h3>Enregistrer la vente</h3><form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="sale">
+      <div class="field"><label>Montant (FCFA)</label><input name="amount" inputmode="numeric" required value="{{ v.sale_price | int if v.sale_price }}"></div>
+      <div class="field"><label>Règlement</label><select name="method">{% for k, lbl in payment_methods.items() %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Boutique</label><select name="shop_id"><option value="">—</option>{% for l in v.shop_links %}<option value="{{ l.shop_id }}">{{ l.shop.name }}</option>{% endfor %}</select></div>
+      <button class="btn btn-sm">Marquer vendu et comptabiliser</button></form></div>{% endif %}
+  </div>
+  {% if versions %}<h3 style="margin-top:1.5rem">Versions</h3><div class="table-wrap"><table class="table"><tbody>{% for ver in versions[:10] %}<tr><td>v{{ ver.version_number }}</td><td class="small">{{ ver.created_at | dt }}</td><td>{{ badge('validated') if ver.version_number <= v.validated_version else '' }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

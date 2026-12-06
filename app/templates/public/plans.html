@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Forfaits professionnels{% endblock %}
+{% block content %}
+<div class="container" style="padding:2rem 0 3rem">
+  <h1>Forfaits professionnels</h1>
+  <p class="muted" style="max-width:760px">Clients, chauffeurs et mécaniciens utilisent Y-Motors gratuitement. Concessionnaires et vendeurs de pièces choisissent un forfait : il fixe les quotas et l'ordre d'affichage dans les résultats pertinents. Les frais sont dus par annonce publiée et par période de 30 jours.</p>
+  {% for t in types %}
+  <h2 style="margin-top:1.5rem">{{ {'dealer': 'Concessionnaires', 'parts_seller': 'Vendeurs de pièces détachées'}[t] }}</h2>
+  <div class="plan-grid">{% for p in grid[t] %}
+    <div class="card card-body plan-card plan-{{ p.code }}">
+      <h3>{{ p.name }}</h3>
+      <div class="ad-price">{{ p.price_per_item | fcfa }} <small class="muted">/ {{ 'véhicule' if t == 'dealer' else 'produit' }} / 30 j</small></div>
+      <ul class="small">
+        <li>{{ 'Boutiques illimitées' if p.shop_limit is none else p.shop_limit ~ ' boutique(s)' }}</li>
+        {% if t == 'dealer' %}<li>{{ 'Véhicules illimités' if p.vehicle_limit_per_shop is none else p.vehicle_limit_per_shop ~ ' véhicule(s) par boutique' }}</li>
+        {% else %}<li>{{ 'Produits illimités' if p.product_limit is none else p.product_limit ~ ' produit(s) au total' }}</li>{% endif %}
+        <li>Priorité d'affichage : niveau {{ p.rank }} / 6</li>
+      </ul>
+    </div>{% endfor %}</div>
+  {% endfor %}
+  <a class="btn" href="{{ url_for('auth.signup', role='dealer') }}" style="margin-top:1.5rem">Ouvrir un compte professionnel</a>
+</div>
+{% endblock %}

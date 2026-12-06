@@ -1,0 +1,53 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Profil{% endblock %}
+{% block main %}
+{% set u = current_user %}
+{% call page_head('Mon profil', ACCOUNT_ROLES.get(u.role, '') ~ ' · complété à ' ~ completion ~ ' %') %}
+  {% if u.is_pro and u.profile.public %}<a class="btn btn-sm btn-outline" href="{{ url_for('public.pro_profile', username=u.pseudo) }}">Voir mon profil public</a>{% endif %}
+{% endcall %}
+{% if u.state == 'profile_incomplete' %}<div class="notice">Votre adresse email est vérifiée. Complétez les informations obligatoires pour activer votre compte{% if missing %} : <strong>{{ missing | join(', ') }}</strong>{% endif %}.</div>{% endif %}
+{% if u.is_pro %}<div class="meter" style="margin:.5rem 0 1rem"><i style="width:{{ completion }}%"></i></div>
+  {% if profile.validation_status in ('pending', 'review') %}<div class="notice small">Votre profil public est en cours de validation : la version précédente reste affichée jusqu'à la décision.</div>{% endif %}{% endif %}
+<form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}
+<div class="grid g2" style="align-items:start">
+  <div class="card"><div class="card-head"><h3>Informations générales</h3></div><div class="card-body">
+    <div class="grid g2"><div class="field"><label>Prénom *</label><input name="first_name" value="{{ u.first_name }}" required maxlength="80"></div>
+      <div class="field"><label>Nom *</label><input name="last_name" value="{{ u.last_name }}" required maxlength="80"></div></div>
+    <div class="field"><label>Téléphone *</label><input name="phone" value="{{ u.phone }}" inputmode="tel" required placeholder="+221 7X XXX XX XX">
+      <small class="muted">{% if u.phone_verified_at %}<span class="badge green">vérifié</span>{% else %}Jamais affiché publiquement sans votre accord.{% endif %}</small></div>
+    <div class="field"><label>Adresse complète *</label><input name="address" value="{{ profile.address }}" required maxlength="255"></div>
+    <div class="grid g2"><div class="field"><label>Quartier</label><input name="district" value="{{ profile.district }}" maxlength="80"></div>
+      <div class="field"><label>Ville *</label><input name="city" value="{{ profile.city }}" required maxlength="80"></div></div>
+    <div class="grid g2"><div class="field"><label>Département</label><input name="department" value="{{ profile.department }}" maxlength="80"></div>
+      <div class="field"><label>Région *</label><input name="region" value="{{ profile.region }}" required maxlength="80"></div></div>
+    <div class="field"><label>Pays *</label><input name="country" value="{{ profile.country or 'Sénégal' }}" required maxlength="60"></div>
+    <div class="grid g2"><div class="field"><label>Latitude</label><input name="lat" value="{{ profile.lat if profile.lat is not none }}" inputmode="decimal" data-geo="lat"></div>
+      <div class="field"><label>Longitude</label><input name="lng" value="{{ profile.lng if profile.lng is not none }}" inputmode="decimal" data-geo="lng"></div></div>
+    <button type="button" class="btn btn-sm btn-outline" data-geolocate><i class="fa-solid fa-location-crosshairs"></i> Utiliser ma position</button>
+    <div class="field" style="margin-top:.8rem"><label>Position affichée publiquement</label><select name="location_visibility">{% for k, v in visibility.items() %}<option value="{{ k }}" {{ 'selected' if profile.location_visibility == k }}>{{ v }}</option>{% endfor %}</select>
+      <small class="muted">La position exacte n'est jamais affichée par défaut.</small></div>
+    <label class="opt"><input type="checkbox" name="show_phone" value="1" {{ 'checked' if profile.show_phone }}> Afficher mon téléphone aux personnes connectées</label>
+    <div class="field"><label>Photo de profil{% if u.is_pro %} *{% endif %}</label>{% if profile.photo_key %}<img src="{{ url_for('public.media', key=profile.photo_key) }}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:16px;margin-bottom:.5rem">{% endif %}
+      <input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></div>
+  </div></div>
+  {% if u.is_pro %}
+  <div class="card"><div class="card-head"><h3>Profil professionnel</h3></div><div class="card-body">
+    {% if u.role in ('dealer', 'parts_seller') %}<div class="field"><label>Nom commercial</label><input name="business_name" value="{{ profile.business_name }}" maxlength="120"></div>{% endif %}
+    <div class="field"><label>Titre</label><input name="headline" value="{{ profile.headline }}" maxlength="160" placeholder="{{ {'driver': 'Chauffeur poids lourd, 12 ans d\'expérience', 'mechanic': 'Mécanicien diesel et climatisation', 'dealer': 'Concessionnaire véhicules d\'occasion', 'parts_seller': 'Pièces moteur et freinage'}[u.role] }}"></div>
+    <div class="field"><label>Résumé</label><textarea name="summary" rows="4" maxlength="4000">{{ profile.summary }}</textarea></div>
+    <div class="field"><label>Années d'expérience</label><input type="number" name="years_experience" min="0" max="70" value="{{ profile.years_experience or '' }}"></div>
+    {% if u.role == 'dealer' %}<div class="field"><label>Connaissances automobiles</label><textarea name="knowledge" rows="3" maxlength="4000">{{ profile.knowledge }}</textarea></div>{% endif %}
+    {% if u.role == 'driver' %}<div class="field"><label>Permis</label><div class="grid g2">{% for l in licenses %}<label class="opt"><input type="checkbox" name="license_categories" value="{{ l.code }}" {{ 'checked' if l.code in profile.license_categories }}> {{ l.name }}</label>{% endfor %}</div><input type="hidden" name="license_categories" value=""></div>{% endif %}
+    {% if u.role == 'mechanic' %}<div class="field"><label>Spécialisations</label><div class="grid g2">{% for sp in specializations %}<label class="opt"><input type="checkbox" name="specializations" value="{{ sp.code }}" {{ 'checked' if sp.code in profile.specializations }}> {{ sp.name }}</label>{% endfor %}</div><input type="hidden" name="specializations" value=""></div>{% endif %}
+    {% if u.role in ('driver', 'mechanic') %}<div class="field"><label>Types de véhicules maîtrisés</label><div class="grid g2">{% for c in vehicle_categories %}<label class="opt"><input type="checkbox" name="vehicle_types" value="{{ c.code }}" {{ 'checked' if c.code in profile.vehicle_types }}> {{ c.name }}</label>{% endfor %}</div><input type="hidden" name="vehicle_types" value=""></div>
+    <div class="field"><label>Rayon d'intervention (km, 0 = ma ville)</label><input type="number" name="service_radius_km" min="0" max="500" value="{{ profile.service_radius_km }}"></div>{% endif %}
+    <div class="field"><label>Compétences (séparées par des virgules)</label><input name="skills" value="{{ profile.skills | join(', ') }}" maxlength="600"></div>
+    <div class="field"><label>Langues</label><input name="languages" value="{{ profile.languages | join(', ') }}" maxlength="200" placeholder="Français, Wolof…"></div>
+    <div class="field"><label>Informations complémentaires</label><textarea name="extra_info" rows="2" maxlength="4000">{{ profile.extra_info }}</textarea></div>
+  </div></div>
+  {% endif %}
+</div>
+<button class="btn btn-lg" style="margin-top:1rem">Enregistrer</button>
+</form>
+{% endblock %}

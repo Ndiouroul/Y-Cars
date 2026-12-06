@@ -1,11 +1,12 @@
-"""Modèle de données opérationnel de Y-Motors (README 3 §4 : PostgreSQL, source de vérité transactionnelle).
+"""Modèle de données opérationnel de Y-Motors (README §29 : base relationnelle, source de vérité).
 
 Conventions :
 - identifiants texte préfixés, lisibles dans les journaux ;
-- montants en Numeric(14, 2) FCFA, quantités en Numeric(14, 3) ;
+- montants en Numeric(14, 2) FCFA, quantités entières pour les stocks ;
 - dates naïves en UTC ;
-- aucune suppression des données métier : archivage, changement d'état ou mouvement compensatoire ;
-- une commande conserve un instantané de ses articles, prix et options (README 1 §7.1).
+- aucune suppression physique des données métier : archivage, changement d'état ou mouvement compensatoire ;
+- toute modification d'un élément soumis à validation crée une nouvelle version (README §5.5, §40.6) ;
+- les noms de fichiers d'origine ne servent jamais de chemin de stockage (README §29.14).
 Les tables de la comptabilité (service indépendant) sont dans ``accounting/models.py``.
 """
 from decimal import Decimal
@@ -18,7 +19,6 @@ from .db import Base
 from .utils import new_id, utcnow
 
 MONEY = Numeric(14, 2)
-QTY = Numeric(14, 3)
 ZERO = Decimal("0")
 
 
@@ -30,42 +30,101 @@ def created():
     return mapped_column(DateTime, default=utcnow, nullable=False)
 
 
+def updated():
+    return mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
 def fk(target, nullable=True, index=True):
     return mapped_column(String(32), ForeignKey(target), nullable=nullable, index=index)
 
 
-# =========================================================================== identité (Cons §4.1)
+# =========================================================================== identité (§6, §29.1)
 class User(Base):
     __tablename__ = "users"
     id: Mapped[str] = pk("u_")
     email: Mapped[str] = mapped_column(String(160), unique=True, index=True)
     email_verified_at = mapped_column(DateTime, nullable=True)
-    pseudo: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True)
+    pseudo: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True)  # nom d'utilisateur
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    # pending_activation | active_incomplete | active | suspended | disabled | closed
-    state: Mapped[str] = mapped_column(String(24), default="pending_activation", index=True)
+    # dealer | parts_seller | driver | mechanic | customer (rôle principal, §6.1) ; vide = exploitation seule
+    role: Mapped[str] = mapped_column(String(16), default="customer", index=True)
+    # email_pending | profile_incomplete | active | suspended | deactivated (§6.7)
+    state: Mapped[str] = mapped_column(String(24), default="email_pending", index=True)
     state_reason: Mapped[str] = mapped_column(Text, default="")
     is_owner: Mapped[bool] = mapped_column(Boolean, default=False)
     first_name: Mapped[str] = mapped_column(String(80), default="")
     last_name: Mapped[str] = mapped_column(String(80), default="")
     phone: Mapped[str] = mapped_column(String(30), default="")
+    phone_verified_at = mapped_column(DateTime, nullable=True)
     created_at = created()
+    updated_at = updated()
     last_seen_at = mapped_column(DateTime, nullable=True)
 
     roles = relationship("RoleAssignment", back_populates="user", foreign_keys="RoleAssignment.user_id",
                          lazy="selectin")
+    profile = relationship("Profile", back_populates="user", uselist=False, lazy="selectin")
 
     @property
     def display_name(self):
         name = f"{self.first_name} {self.last_name}".strip()
         return name or self.pseudo or self.email.split("@")[0]
 
+    @property
+    def is_pro(self):
+        return self.role in ("dealer", "parts_seller", "driver", "mechanic")
+
+
+class Profile(Base):
+    """Profil public et professionnel (§6.4, §7, §17) — une ligne par compte."""
+    __tablename__ = "user_profiles"
+    id: Mapped[str] = pk("prf_")
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    photo_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    address: Mapped[str] = mapped_column(String(255), default="")
+    district: Mapped[str] = mapped_column(String(80), default="")  # quartier
+    city: Mapped[str] = mapped_column(String(80), default="", index=True)
+    department: Mapped[str] = mapped_column(String(80), default="")
+    region: Mapped[str] = mapped_column(String(80), default="", index=True)
+    country: Mapped[str] = mapped_column(String(60), default="Sénégal")
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # city | district | exact : position publique d'un indépendant (§17.4) ; jamais exacte par défaut
+    location_visibility: Mapped[str] = mapped_column(String(10), default="city")
+    show_phone: Mapped[bool] = mapped_column(Boolean, default=False)  # §32.5 : jamais public par défaut
+    business_name: Mapped[str] = mapped_column(String(120), default="")
+    headline: Mapped[str] = mapped_column(String(160), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")  # résumé professionnel du CV
+    years_experience: Mapped[int] = mapped_column(Integer, default=0)
+    knowledge: Mapped[str] = mapped_column(Text, default="")  # connaissances automobiles (concessionnaire)
+    skills: Mapped[list] = mapped_column(JSON, default=list)
+    specializations: Mapped[list] = mapped_column(JSON, default=list)  # mécanicien (référentiel)
+    license_categories: Mapped[list] = mapped_column(JSON, default=list)  # chauffeur : permis A, B, C…
+    vehicle_types: Mapped[list] = mapped_column(JSON, default=list)  # chauffeur / mécanicien : types maîtrisés
+    languages: Mapped[list] = mapped_column(JSON, default=list)
+    extra_info: Mapped[str] = mapped_column(Text, default="")
+    # available | busy | unavailable | seeking (§14.4)
+    availability_status: Mapped[str] = mapped_column(String(12), default="available", index=True)
+    service_radius_km: Mapped[int] = mapped_column(Integer, default=0)  # 0 = sa ville
+    completion: Mapped[int] = mapped_column(Integer, default=0)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    validated_version: Mapped[int] = mapped_column(Integer, default=0)
+    # none | pending | approved | rejected | review (validation intelligente du profil public)
+    validation_status: Mapped[str] = mapped_column(String(12), default="none")
+    public: Mapped[dict] = mapped_column(JSON, default=dict)  # instantané validé affiché publiquement
+    rating_avg: Mapped[float] = mapped_column(Float, default=0)
+    rating_count: Mapped[int] = mapped_column(Integer, default=0)
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    created_at = created()
+    updated_at = updated()
+    user = relationship("User", back_populates="profile")
+
 
 class ActivationToken(Base):
+    """Jetons à usage unique (vérification d'email, invitation, réinitialisation) — seul le hachage est stocké."""
     __tablename__ = "account_tokens"
     id: Mapped[str] = pk("tok_")
     user_id: Mapped[str] = fk("users.id", nullable=False)
-    purpose: Mapped[str] = mapped_column(String(16))  # activation | reset
+    purpose: Mapped[str] = mapped_column(String(16))  # verify | activation | reset
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at = mapped_column(DateTime, nullable=False)
     used_at = mapped_column(DateTime, nullable=True)
@@ -73,7 +132,7 @@ class ActivationToken(Base):
 
 
 class LoginSession(Base):
-    """Appareils connectés (Cons §4.1) : chaque connexion est révocable par l'utilisateur."""
+    """Sessions (§6.6, §29.1 user_sessions) : expiration, révocation par l'utilisateur ou l'administration."""
     __tablename__ = "login_sessions"
     id: Mapped[str] = pk("ses_")
     user_id: Mapped[str] = fk("users.id", nullable=False)
@@ -85,13 +144,12 @@ class LoginSession(Base):
 
 
 class RoleAssignment(Base):
-    """Rôle d'exploitation de la plateforme (admin, moderator, accountant, support) — global."""
+    """Rôle d'exploitation de la plateforme (admin, moderator, accountant, support) — distinct des rôles pro."""
     __tablename__ = "user_roles"
     id: Mapped[str] = pk("ra_")
     user_id: Mapped[str] = fk("users.id", nullable=False)
-    # admin | moderator | accountant | support
     role: Mapped[str] = mapped_column(String(24))
-    scope_type: Mapped[str] = mapped_column(String(12), default="global")  # global | department | commune
+    scope_type: Mapped[str] = mapped_column(String(12), default="global")
     scope_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     granted_by_id: Mapped[str | None] = fk("users.id")
@@ -99,10 +157,38 @@ class RoleAssignment(Base):
     user = relationship("User", back_populates="roles", foreign_keys=[user_id])
 
 
+class Experience(Base):
+    __tablename__ = "professional_experiences"
+    id: Mapped[str] = pk("exp_")
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    employer_name: Mapped[str] = mapped_column(String(120))
+    employer_phone: Mapped[str] = mapped_column(String(30), default="")  # jamais public
+    position: Mapped[str] = mapped_column(String(120))
+    responsible: Mapped[str] = mapped_column(String(120), default="")
+    start_date = mapped_column(Date, nullable=False)
+    end_date = mapped_column(Date, nullable=True)  # vide = poste actuel
+    departure_reason: Mapped[str] = mapped_column(String(255), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at = created()
+    updated_at = updated()
+
+
+class Training(Base):
+    __tablename__ = "professional_trainings"
+    id: Mapped[str] = pk("trn_")
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    title: Mapped[str] = mapped_column(String(160))
+    start_date = mapped_column(Date, nullable=False)
+    end_date = mapped_column(Date, nullable=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    level: Mapped[str] = mapped_column(String(40), default="")
+    created_at = created()
+    updated_at = updated()
+
 
 # =========================================================================== paramètres et référentiels
 class SettingsVersion(Base):
-    """Paramètres de la plateforme versionnés (seuils de validation IA, tarifs IA, délais) — README 1 §6.2."""
+    """Paramètres de la plateforme versionnés (règles de quota, facturation, modération, classement)."""
     __tablename__ = "settings_versions"
     id: Mapped[str] = pk("set_")
     version: Mapped[int] = mapped_column(Integer, unique=True)
@@ -113,729 +199,670 @@ class SettingsVersion(Base):
     created_at = created()
 
 
-class ActivityType(Base):
-    """Types d'activité alimentaire administrables (README 1 §2)."""
-    __tablename__ = "activity_types"
-    id: Mapped[str] = pk("act_")
-    code: Mapped[str] = mapped_column(String(40), unique=True)
+class RefEntry(Base):
+    """Référentiels extensibles (§9.1) : catégories de véhicules, marques, modèles, catégories de pièces,
+    spécialisations mécaniques, niveaux de formation… Modifiables par l'administration sans code."""
+    __tablename__ = "referentials"
+    __table_args__ = (UniqueConstraint("kind", "code", name="uq_ref_kind_code"),)
+    id: Mapped[str] = pk("ref_")
+    kind: Mapped[str] = mapped_column(String(24), index=True)
+    code: Mapped[str] = mapped_column(String(60))
     name: Mapped[str] = mapped_column(String(120))
-    # restauration | commerce | production | fourniture
-    family: Mapped[str] = mapped_column(String(20), default="restauration")
-    allowed_kinds: Mapped[list] = mapped_column(JSON, default=list)  # natures d'articles compatibles
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    parent_code: Mapped[str] = mapped_column(String(60), default="", index=True)  # modèle → marque
+    data: Mapped[dict] = mapped_column(JSON, default=dict)  # ex. champs techniques d'une catégorie
     position: Mapped[int] = mapped_column(Integer, default=0)
-
-
-class FoodCategory(Base):
-    """Catégories alimentaires des articles (taxonomie administrable, mots-clés pour le contrôle de cohérence)."""
-    __tablename__ = "food_categories"
-    id: Mapped[str] = pk("fcat_")
-    code: Mapped[str] = mapped_column(String(40), unique=True)
-    name: Mapped[str] = mapped_column(String(120))
-    kind: Mapped[str] = mapped_column(String(16))  # prepared | beverage | bakery | raw | grocery
-    keywords: Mapped[list] = mapped_column(JSON, default=list)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
-    position: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class Plan(Base):
-    """Package d'abonnement (README 1 §11). Grille provisoire tant qu'elle n'est pas confirmée."""
-    __tablename__ = "plans"
-    id: Mapped[str] = pk("plan_")
-    code: Mapped[str] = mapped_column(String(24), unique=True)
-    name: Mapped[str] = mapped_column(String(80))
-    price: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    duration_days: Mapped[int] = mapped_column(Integer, default=30)
-    max_establishments: Mapped[int] = mapped_column(Integer, default=1)
-    max_items: Mapped[int] = mapped_column(Integer, default=20)  # fiches permanentes publiées
-    max_daily_menus: Mapped[int] = mapped_column(Integer, default=1)  # menus du jour publiés simultanément
-    max_menu_entries: Mapped[int] = mapped_column(Integer, default=10)  # plats par menu du jour
-    max_staff: Mapped[int] = mapped_column(Integer, default=3)
-    max_devices: Mapped[int] = mapped_column(Integer, default=1)
-    included_validations: Mapped[int] = mapped_column(Integer, default=0)
-    provisional: Mapped[bool] = mapped_column(Boolean, default=True)
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
-    position: Mapped[int] = mapped_column(Integer, default=0)
-
-
-# =========================================================================== comptes professionnels (README 1 §5)
-class BusinessAccount(Base):
-    __tablename__ = "business_accounts"
-    id: Mapped[str] = pk("acc_")
-    owner_user_id: Mapped[str] = fk("users.id", nullable=False)
-    name: Mapped[str] = mapped_column(String(160))
-    # establishment | commerce | producer | supplier | wholesaler | distributor
-    seller_class: Mapped[str] = mapped_column(String(16))
-    activity_codes: Mapped[list] = mapped_column(JSON, default=list)
-    legal_id: Mapped[str] = mapped_column(String(60), default="")  # NINEA / RCCM déclaré
-    phone: Mapped[str] = mapped_column(String(30), default="")
-    # pending | qualified | review | rejected | suspended
-    qualification_status: Mapped[str] = mapped_column(String(12), default="pending", index=True)
-    qualification_note: Mapped[str] = mapped_column(Text, default="")
-    qualified_by_id: Mapped[str | None] = fk("users.id")
-    qualified_at = mapped_column(DateTime, nullable=True)
-    plan_code: Mapped[str] = mapped_column(String(24), default="decouverte")
+# =========================================================================== fichiers (§29.14)
+class MediaFile(Base):
+    __tablename__ = "media_files"
+    id: Mapped[str] = pk("med_")
+    owner_id: Mapped[str] = fk("users.id", nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(255), unique=True)
+    original_filename: Mapped[str] = mapped_column(String(160), default="")
+    mime_type: Mapped[str] = mapped_column(String(60))
+    size: Mapped[int] = mapped_column(Integer)
+    checksum: Mapped[str] = mapped_column(String(64), index=True)
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    # public (photo d'annonce validée, boutique, profil) | private (pièce justificative)
+    visibility: Mapped[str] = mapped_column(String(8), default="public")
     created_at = created()
-    owner = relationship("User", foreign_keys=[owner_user_id])
-    establishments = relationship("Establishment", back_populates="account", order_by="Establishment.name")
+
+
+# =========================================================================== boutiques (§8, §29.3)
+class Shop(Base):
+    __tablename__ = "shops"
+    id: Mapped[str] = pk("shp_")
+    owner_user_id: Mapped[str] = fk("users.id", nullable=False)
+    kind: Mapped[str] = mapped_column(String(14))  # dealer | parts_seller (type de commerce)
+    slug: Mapped[str] = mapped_column(String(90), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    address: Mapped[str] = mapped_column(String(255), default="")
+    district: Mapped[str] = mapped_column(String(80), default="")
+    city: Mapped[str] = mapped_column(String(80), default="", index=True)
+    region: Mapped[str] = mapped_column(String(80), default="", index=True)
+    country: Mapped[str] = mapped_column(String(60), default="Sénégal")
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    phone: Mapped[str] = mapped_column(String(30), default="")
+    opening_hours: Mapped[dict] = mapped_column(JSON, default=dict)  # {"0": [["08:00","18:00"]], …}
+    images: Mapped[list] = mapped_column(JSON, default=list)  # clés de MediaFile
+    # draft | pending_validation | active | suspended | closed
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    status_reason: Mapped[str] = mapped_column(String(255), default="")
+    verified_at = mapped_column(DateTime, nullable=True)  # « Boutique vérifiée » (§18.1)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    validated_version: Mapped[int] = mapped_column(Integer, default=0)
+    validation_status: Mapped[str] = mapped_column(String(12), default="none")
+    public: Mapped[dict] = mapped_column(JSON, default=dict)  # instantané validé affiché publiquement
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    created_at = created()
+    updated_at = updated()
+    owner = relationship("User", lazy="selectin")
+
+
+# =========================================================================== véhicules (§9, §29.4)
+class Vehicle(Base):
+    __tablename__ = "vehicles"
+    id: Mapped[str] = pk("veh_")
+    owner_user_id: Mapped[str] = fk("users.id", nullable=False)
+    category: Mapped[str] = mapped_column(String(30), default="", index=True)  # référentiel vehicle_category
+    brand: Mapped[str] = mapped_column(String(60), default="", index=True)
+    model: Mapped[str] = mapped_column(String(80), default="", index=True)
+    version_name: Mapped[str] = mapped_column(String(80), default="")  # version ou finition
+    manufacture_year: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    registration_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    color: Mapped[str] = mapped_column(String(40), default="")
+    body_type: Mapped[str] = mapped_column(String(40), default="")
+    doors: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    seats: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    commercial_mode: Mapped[str] = mapped_column(String(8), default="sale", index=True)  # sale | rent | both
+    sale_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True, index=True)
+    rental_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)  # par jour
+    rental_min_days: Mapped[int] = mapped_column(Integer, default=1)
+    rental_conditions: Mapped[str] = mapped_column(Text, default="")
+    technical: Mapped[dict] = mapped_column(JSON, default=dict)  # champs conditionnels par catégorie
+    condition: Mapped[dict] = mapped_column(JSON, default=dict)
+    fuel: Mapped[str] = mapped_column(String(20), default="", index=True)  # dénormalisé pour la recherche
+    transmission: Mapped[str] = mapped_column(String(20), default="")
+    mileage: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    operating_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    general_condition: Mapped[str] = mapped_column(String(20), default="")
+    images: Mapped[list] = mapped_column(JSON, default=list)  # clés ordonnées ; la première est principale
+    sections: Mapped[dict] = mapped_column(JSON, default=dict)  # {general|technical|condition|photos: état}
+    # draft | incomplete | pending_validation | validation_failed | approved | published | reserved | sold |
+    # rented | unavailable | suspended | archived (§9.6)
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    status_reason: Mapped[str] = mapped_column(String(255), default="")
+    # available | reserved | sold | unavailable (statut commercial à la vente, §14.1)
+    availability_status: Mapped[str] = mapped_column(String(12), default="available")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    validated_version: Mapped[int] = mapped_column(Integer, default=0)
+    validation_status: Mapped[str] = mapped_column(String(12), default="none")
+    public: Mapped[dict] = mapped_column(JSON, default=dict)  # instantané publié
+    published_at = mapped_column(DateTime, nullable=True, index=True)
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    contacts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at = created()
+    updated_at = updated()
+    owner = relationship("User", lazy="selectin")
+    shop_links = relationship("VehicleShop", lazy="selectin", cascade="all, delete-orphan")
+
+    @property
+    def name(self):
+        return " ".join(x for x in (self.brand, self.model, self.version_name) if x) or "Véhicule"
+
+
+class VehicleShop(Base):
+    __tablename__ = "vehicle_shop"
+    __table_args__ = (UniqueConstraint("vehicle_id", "shop_id", name="uq_vehicle_shop"),)
+    id: Mapped[str] = pk("vs_")
+    vehicle_id: Mapped[str] = fk("vehicles.id", nullable=False)
+    shop_id: Mapped[str] = fk("shops.id", nullable=False)
+    availability_status: Mapped[str] = mapped_column(String(12), default="available")
+    price_override: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    created_at = created()
+    updated_at = updated()
+    shop = relationship("Shop", lazy="selectin")
+
+
+class VehicleHistory(Base):
+    """Historique structuré (§24) : déclaratif ou vérifié, toujours avec source et date."""
+    __tablename__ = "vehicle_history"
+    id: Mapped[str] = pk("vh_")
+    vehicle_id: Mapped[str] = fk("vehicles.id", nullable=False)
+    # mileage | maintenance | repair | owner_change | listing | document
+    kind: Mapped[str] = mapped_column(String(16))
+    event_date = mapped_column(Date, nullable=False)
+    mileage: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    document_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source: Mapped[str] = mapped_column(String(10), default="declared")  # declared | verified | system
+    created_by_id: Mapped[str | None] = fk("users.id")
+    verified_by_id: Mapped[str | None] = fk("users.id")
+    created_at = created()
+
+
+# =========================================================================== pièces détachées (§10, §29.5)
+class Part(Base):
+    __tablename__ = "spare_parts"
+    id: Mapped[str] = pk("prt_")
+    owner_user_id: Mapped[str] = fk("users.id", nullable=False)
+    name: Mapped[str] = mapped_column(String(160), index=True)
+    category: Mapped[str] = mapped_column(String(40), default="", index=True)
+    part_type: Mapped[str] = mapped_column(String(80), default="")
+    brand: Mapped[str] = mapped_column(String(60), default="", index=True)
+    manufacturer_reference: Mapped[str] = mapped_column(String(80), default="", index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    condition: Mapped[str] = mapped_column(String(8), default="new")  # new | used
+    price: Mapped[Decimal] = mapped_column(MONEY, default=ZERO, index=True)
+    images: Mapped[list] = mapped_column(JSON, default=list)  # 5 au plus (§10.3)
+    # draft | pending_validation | validation_failed | approved | published | out_of_stock | unavailable |
+    # suspended | archived (§10.6)
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    status_reason: Mapped[str] = mapped_column(String(255), default="")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    validated_version: Mapped[int] = mapped_column(Integer, default=0)
+    validation_status: Mapped[str] = mapped_column(String(12), default="none")
+    public: Mapped[dict] = mapped_column(JSON, default=dict)
+    published_at = mapped_column(DateTime, nullable=True, index=True)
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    contacts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at = created()
+    updated_at = updated()
+    owner = relationship("User", lazy="selectin")
+    compatibilities = relationship("PartCompatibility", lazy="selectin", cascade="all, delete-orphan")
+    shop_links = relationship("PartShop", lazy="selectin", cascade="all, delete-orphan")
+
+
+class PartCompatibility(Base):
+    __tablename__ = "spare_part_compatibilities"
+    id: Mapped[str] = pk("pc_")
+    part_id: Mapped[str] = fk("spare_parts.id", nullable=False)
+    vehicle_type: Mapped[str] = mapped_column(String(30), default="")
+    vehicle_brand: Mapped[str] = mapped_column(String(60), default="", index=True)
+    vehicle_model: Mapped[str] = mapped_column(String(80), default="", index=True)
+    year_from: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    year_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    engine: Mapped[str] = mapped_column(String(60), default="")
+    reference: Mapped[str] = mapped_column(String(80), default="")
+
+
+class PartShop(Base):
+    """Stock et prix par boutique (§8.5, §10.5) : jamais globalisés."""
+    __tablename__ = "spare_part_shop"
+    __table_args__ = (UniqueConstraint("part_id", "shop_id", name="uq_part_shop"),)
+    id: Mapped[str] = pk("ps_")
+    part_id: Mapped[str] = fk("spare_parts.id", nullable=False)
+    shop_id: Mapped[str] = fk("shops.id", nullable=False)
+    stock_quantity: Mapped[int] = mapped_column(Integer, default=0)
+    alert_threshold: Mapped[int] = mapped_column(Integer, default=0)
+    availability_status: Mapped[str] = mapped_column(String(12), default="available")  # available | unavailable
+    price_override: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    updated_at = updated()
+    shop = relationship("Shop", lazy="selectin")
+
+
+class StockMovement(Base):
+    __tablename__ = "stock_movements"
+    id: Mapped[str] = pk("stk_")
+    part_shop_id: Mapped[str] = fk("spare_part_shop.id", nullable=False)
+    kind: Mapped[str] = mapped_column(String(12))  # in | sale | adjustment | loss | return
+    quantity: Mapped[int] = mapped_column(Integer)  # signé
+    balance_after: Mapped[int] = mapped_column(Integer)
+    unit_amount: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    reason: Mapped[str] = mapped_column(String(255), default="")
+    reference: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)  # idempotence
+    actor_id: Mapped[str | None] = fk("users.id")
+    created_at = created()
+
+
+# =========================================================================== forfaits (§11, §29.6)
+class Plan(Base):
+    __tablename__ = "subscription_plans"
+    __table_args__ = (UniqueConstraint("professional_type", "code", name="uq_plan_type_code"),)
+    id: Mapped[str] = pk("pln_")
+    professional_type: Mapped[str] = mapped_column(String(14))  # dealer | parts_seller
+    code: Mapped[str] = mapped_column(String(14))  # classic | extra | superieur | premium | diamond | elite
+    name: Mapped[str] = mapped_column(String(40))
+    rank: Mapped[int] = mapped_column(Integer)  # 6 = Elite … 1 = Classic (priorité de visibilité §11.6)
+    vehicle_limit_per_shop: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    product_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    shop_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None = illimité
+    price_per_item: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
+    currency: Mapped[str] = mapped_column(String(4), default="XOF")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class Subscription(Base):
     __tablename__ = "subscriptions"
     id: Mapped[str] = pk("sub_")
-    account_id: Mapped[str] = fk("business_accounts.id", nullable=False)
-    plan_code: Mapped[str] = mapped_column(String(24))
-    price: Mapped[Decimal] = mapped_column(MONEY)
-    # pending_payment | active | expired | cancelled | replaced
-    status: Mapped[str] = mapped_column(String(16), default="pending_payment", index=True)
-    start_at = mapped_column(DateTime, nullable=True)
-    end_at = mapped_column(DateTime, nullable=True, index=True)
-    payment_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    reminder_sent: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at = created()
-
-
-# =========================================================================== établissements (README 1 §3, README 2 §4)
-class Establishment(Base):
-    __tablename__ = "establishments"
-    id: Mapped[str] = pk("est_")
-    account_id: Mapped[str] = fk("business_accounts.id", nullable=False)
-    slug: Mapped[str] = mapped_column(String(80), unique=True)
-    name: Mapped[str] = mapped_column(String(160))
-    activity_codes: Mapped[list] = mapped_column(JSON, default=list)
-    description: Mapped[str] = mapped_column(Text, default="")
-    specialties: Mapped[str] = mapped_column(String(255), default="")
-    address: Mapped[str] = mapped_column(String(255), default="")
-    commune_code: Mapped[str] = mapped_column(String(20), default="")  # référentiel Y-Transit
-    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
-    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
-    phone: Mapped[str] = mapped_column(String(30), default="")
-    whatsapp: Mapped[str] = mapped_column(String(30), default="")
-    email: Mapped[str] = mapped_column(String(160), default="")
-    show_phone: Mapped[bool] = mapped_column(Boolean, default=True)
-    # {"0": [["08:00","22:00"]], ...} (0 = lundi) — ouverture ; prise de commande séparée
-    opening_hours: Mapped[dict] = mapped_column(JSON, default=dict)
-    ordering_hours: Mapped[dict] = mapped_column(JSON, default=dict)
-    dine_in: Mapped[bool] = mapped_column(Boolean, default=False)
-    pickup: Mapped[bool] = mapped_column(Boolean, default=True)
-    delivery: Mapped[bool] = mapped_column(Boolean, default=False)
-    delivery_radius_km: Mapped[float] = mapped_column(Float, default=5)
-    delivery_communes: Mapped[list] = mapped_column(JSON, default=list)
-    access_instructions: Mapped[str] = mapped_column(String(500), default="")
-    pickup_contact_name: Mapped[str] = mapped_column(String(120), default="")
-    pickup_contact_phone: Mapped[str] = mapped_column(String(30), default="")
-    # min_order, prep_minutes, reservation_ttl_min, proposal_ttl_min, payment_modes[], prepay_online,
-    # service_fee, auto_decrement, conditions (texte)
-    order_rules: Mapped[dict] = mapped_column(JSON, default=dict)
-    wave_number: Mapped[str] = mapped_column(String(30), default="")
-    orange_money_number: Mapped[str] = mapped_column(String(30), default="")
-    status: Mapped[str] = mapped_column(String(16), default="draft", index=True)  # draft | published | suspended
-    # none | closed | temporarily_unavailable | orders_suspended
-    override: Mapped[str] = mapped_column(String(24), default="none")
-    override_note: Mapped[str] = mapped_column(String(255), default="")
-    hidden_by_capacity: Mapped[bool] = mapped_column(Boolean, default=False)
-    logo_key: Mapped[str] = mapped_column(String(255), default="")
-    cover_key: Mapped[str] = mapped_column(String(255), default="")
-    accent: Mapped[str] = mapped_column(String(7), default="#e8590c")
-    rating_avg: Mapped[float] = mapped_column(Float, default=0)
-    rating_count: Mapped[int] = mapped_column(Integer, default=0)
-    published_at = mapped_column(DateTime, nullable=True)
-    created_at = created()
-    account = relationship("BusinessAccount", back_populates="establishments")
-
-
-class Workstation(Base):
-    """Poste de travail configurable (README 1 §8) : permissions action par action."""
-    __tablename__ = "workstations"
-    __table_args__ = (UniqueConstraint("establishment_id", "code"),)
-    id: Mapped[str] = pk("ws_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    code: Mapped[str] = mapped_column(String(30))
-    name: Mapped[str] = mapped_column(String(80))
-    permissions: Mapped[list] = mapped_column(JSON, default=list)
-    standard: Mapped[bool] = mapped_column(Boolean, default=False)
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at = created()
-
-
-class StaffMember(Base):
-    __tablename__ = "staff_members"
-    __table_args__ = (UniqueConstraint("establishment_id", "user_id"),)
-    id: Mapped[str] = pk("stf_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
     user_id: Mapped[str] = fk("users.id", nullable=False)
-    status: Mapped[str] = mapped_column(String(10), default="active")  # active | disabled
-    invited_by_id: Mapped[str | None] = fk("users.id")
+    plan_id: Mapped[str] = fk("subscription_plans.id", nullable=False)
+    start_date = mapped_column(DateTime, nullable=False)
+    end_date = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="active", index=True)  # active | ended | cancelled
+    previous_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    change_reason: Mapped[str] = mapped_column(String(160), default="")
     created_at = created()
-    user = relationship("User", foreign_keys=[user_id], lazy="selectin")
-    posts = relationship("StaffPost", primaryjoin="and_(StaffPost.member_id == StaffMember.id, "
-                         "StaffPost.removed_at.is_(None))", viewonly=True, lazy="selectin")
+    plan = relationship("Plan", lazy="selectin")
 
 
-class StaffPost(Base):
-    """Affectation d'un poste à un membre — l'historique est conservé (removed_at)."""
-    __tablename__ = "staff_posts"
-    id: Mapped[str] = pk("sp_")
-    member_id: Mapped[str] = fk("staff_members.id", nullable=False)
-    workstation_id: Mapped[str] = fk("workstations.id", nullable=False)
-    assigned_by_id: Mapped[str | None] = fk("users.id")
-    assigned_at = created()
-    removed_at = mapped_column(DateTime, nullable=True)
-    workstation = relationship("Workstation", lazy="selectin")
-
-
-# =========================================================================== catalogue (README 1 §4)
-class MenuSection(Base):
-    __tablename__ = "menu_sections"
-    id: Mapped[str] = pk("sec_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    name: Mapped[str] = mapped_column(String(80))
-    position: Mapped[int] = mapped_column(Integer, default=0)
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
-
-
-class Item(Base):
-    """Fiche alimentaire. Le contenu publié est l'instantané validé (``public``) : une nouvelle version n'est
-    jamais publiée sans sa propre validation (README 2 §6)."""
-    __tablename__ = "items"
-    id: Mapped[str] = pk("itm_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    section_id: Mapped[str | None] = fk("menu_sections.id")
-    category_code: Mapped[str] = mapped_column(String(40), default="")
-    kind: Mapped[str] = mapped_column(String(16), default="prepared")  # prepared | beverage | bakery | raw | grocery
-    name: Mapped[str] = mapped_column(String(160))
-    description: Mapped[str] = mapped_column(Text, default="")
-    # unit | portion | weight | volume | lot | package
-    sale_unit: Mapped[str] = mapped_column(String(12), default="portion")
-    unit_label: Mapped[str] = mapped_column(String(40), default="")
-    price: Mapped[Decimal] = mapped_column(MONEY)
-    quantity_available: Mapped[Decimal | None] = mapped_column(QTY, nullable=True)
-    # available | limited | sold_out | unavailable | hidden | archived
-    availability: Mapped[str] = mapped_column(String(14), default="available", index=True)
-    available_from: Mapped[str] = mapped_column(String(5), default="")  # HH:MM
-    available_until: Mapped[str] = mapped_column(String(5), default="")
-    available_days: Mapped[list] = mapped_column(JSON, default=list)  # [] = tous les jours
-    prep_minutes: Mapped[int] = mapped_column(Integer, default=0)
-    ingredients: Mapped[str] = mapped_column(Text, default="")
-    allergens: Mapped[list] = mapped_column(JSON, default=list)
-    storage_info: Mapped[str] = mapped_column(String(255), default="")
-    origin: Mapped[str] = mapped_column(String(120), default="")  # déclarée par le vendeur
-    images: Mapped[list] = mapped_column(JSON, default=list)
-    in_catalog: Mapped[bool] = mapped_column(Boolean, default=True)  # carte permanente
-    min_order_qty: Mapped[Decimal | None] = mapped_column(QTY, nullable=True)
-    volume_prices: Mapped[list] = mapped_column(JSON, default=list)  # [{"min_qty": "10", "price": "900"}]
-    packaging: Mapped[str] = mapped_column(String(120), default="")
-    version: Mapped[int] = mapped_column(Integer, default=1)
-    # draft | pending | accepted | rejected | review
-    validation_status: Mapped[str] = mapped_column(String(10), default="draft", index=True)
-    validated_version: Mapped[int] = mapped_column(Integer, default=0)
-    public: Mapped[dict] = mapped_column(JSON, default=dict)  # instantané validé affiché aux clients
-    capacity_hidden: Mapped[bool] = mapped_column(Boolean, default=False)
-    position: Mapped[int] = mapped_column(Integer, default=0)
+class SubscriptionUsage(Base):
+    """Consommation d'un emplacement de quota (§11.4) : une ligne active par (ressource, boutique)."""
+    __tablename__ = "subscription_usage"
+    id: Mapped[str] = pk("use_")
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    subscription_id: Mapped[str] = fk("subscriptions.id", nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(10))  # vehicle | part | shop
+    resource_id: Mapped[str] = mapped_column(String(32), index=True)
+    shop_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    usage_status: Mapped[str] = mapped_column(String(10), default="active", index=True)  # active | released
+    released_reason: Mapped[str] = mapped_column(String(40), default="")
     created_at = created()
-    updated_at = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
-    option_groups = relationship("OptionGroup", order_by="OptionGroup.position", lazy="selectin")
+    released_at = mapped_column(DateTime, nullable=True)
 
 
-class ItemChange(Base):
-    """Historique des modifications (prix, disponibilité, contenu) — README 1 §13."""
-    __tablename__ = "item_changes"
-    id: Mapped[str] = pk("ich_")
-    item_id: Mapped[str] = fk("items.id", nullable=False)
-    field: Mapped[str] = mapped_column(String(30))
-    before: Mapped[str] = mapped_column(Text, default="")
-    after: Mapped[str] = mapped_column(Text, default="")
-    actor_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    version: Mapped[int] = mapped_column(Integer, default=1)
-    created_at = created()
-
-
-class OptionGroup(Base):
-    __tablename__ = "option_groups"
-    id: Mapped[str] = pk("opg_")
-    item_id: Mapped[str] = fk("items.id", nullable=False)
-    name: Mapped[str] = mapped_column(String(80))
-    min_choices: Mapped[int] = mapped_column(Integer, default=0)
-    max_choices: Mapped[int] = mapped_column(Integer, default=1)
-    position: Mapped[int] = mapped_column(Integer, default=0)
-    options = relationship("Option", order_by="Option.position", lazy="selectin")
-
-
-class Option(Base):
-    __tablename__ = "options"
-    id: Mapped[str] = pk("opt_")
-    group_id: Mapped[str] = fk("option_groups.id", nullable=False)
-    name: Mapped[str] = mapped_column(String(80))
-    price_delta: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    available: Mapped[bool] = mapped_column(Boolean, default=True)
-    position: Mapped[int] = mapped_column(Integer, default=0)
-
-
-class DailyMenu(Base):
-    """Menu du jour (README 1 §4.1, README 2 §5.1)."""
-    __tablename__ = "daily_menus"
-    id: Mapped[str] = pk("dmn_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    title: Mapped[str] = mapped_column(String(120))
-    start_date = mapped_column(Date, nullable=False)
-    end_date = mapped_column(Date, nullable=False)
-    publish_at = mapped_column(DateTime, nullable=True)  # publication programmée (UTC)
-    available_from: Mapped[str] = mapped_column(String(5), default="")
-    available_until: Mapped[str] = mapped_column(String(5), default="")
-    # draft | scheduled | published | expired | archived
-    status: Mapped[str] = mapped_column(String(10), default="draft", index=True)
-    note: Mapped[str] = mapped_column(String(255), default="")
-    created_by_id: Mapped[str | None] = fk("users.id")
-    created_at = created()
-    entries = relationship("DailyMenuEntry", order_by="DailyMenuEntry.position", lazy="selectin")
-
-
-class DailyMenuEntry(Base):
-    __tablename__ = "daily_menu_entries"
-    __table_args__ = (UniqueConstraint("menu_id", "item_id"),)
-    id: Mapped[str] = pk("dme_")
-    menu_id: Mapped[str] = fk("daily_menus.id", nullable=False)
-    item_id: Mapped[str] = fk("items.id", nullable=False)
-    price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
-    quantity_limit: Mapped[Decimal | None] = mapped_column(QTY, nullable=True)
-    sold: Mapped[Decimal] = mapped_column(QTY, default=ZERO)
-    sold_out: Mapped[bool] = mapped_column(Boolean, default=False)
-    position: Mapped[int] = mapped_column(Integer, default=0)
-    item = relationship("Item", lazy="selectin")
-
-
-# =========================================================================== validation IA (README 1 §6, README 2 §6)
-class ValidationJob(Base):
-    __tablename__ = "validation_jobs"
-    id: Mapped[str] = pk("val_")
-    item_id: Mapped[str] = fk("items.id", nullable=False)
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    account_id: Mapped[str] = mapped_column(String(32), index=True)
-    item_version: Mapped[int] = mapped_column(Integer)
-    request_id: Mapped[str] = mapped_column(String(40), unique=True)
-    # queued | running | done | failed | stale
-    status: Mapped[str] = mapped_column(String(8), default="queued", index=True)
-    engine: Mapped[str] = mapped_column(String(16), default="")
-    model_version: Mapped[str] = mapped_column(String(40), default="")
-    decision: Mapped[str] = mapped_column(String(8), default="")  # accept | reject | review
-    score: Mapped[float | None] = mapped_column(Float, nullable=True)
-    checks: Mapped[dict] = mapped_column(JSON, default=dict)
-    reasons: Mapped[list] = mapped_column(JSON, default=list)
-    attempts: Mapped[int] = mapped_column(Integer, default=0)
-    last_error: Mapped[str] = mapped_column(String(255), default="")
-    gpu_seconds: Mapped[float] = mapped_column(Float, default=0)
-    cost: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    reviewed_by_id: Mapped[str | None] = fk("users.id")
-    review_decision: Mapped[str] = mapped_column(String(8), default="")
-    review_note: Mapped[str] = mapped_column(Text, default="")
-    reviewed_at = mapped_column(DateTime, nullable=True)
-    created_at = created()
-    finished_at = mapped_column(DateTime, nullable=True)
-    item = relationship("Item", lazy="selectin")
-
-
-class AIUsage(Base):
-    """Consommation de services IA facturée à l'usage (une tentative échouée n'est jamais facturée)."""
-    __tablename__ = "ai_usages"
-    id: Mapped[str] = pk("aiu_")
-    request_id: Mapped[str] = mapped_column(String(40), unique=True)
-    account_id: Mapped[str] = fk("business_accounts.id", nullable=False)
-    user_id: Mapped[str | None] = fk("users.id")
-    kind: Mapped[str] = mapped_column(String(12))  # validation | generation
-    words: Mapped[int] = mapped_column(Integer, default=0)
-    cost: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    included: Mapped[bool] = mapped_column(Boolean, default=False)  # couvert par le package
-    status: Mapped[str] = mapped_column(String(10))
-    engine: Mapped[str] = mapped_column(String(16), default="")
-    gpu_seconds: Mapped[float] = mapped_column(Float, default=0)
-    period: Mapped[str] = mapped_column(String(7), index=True)
-    created_at = created()
-
-
-# =========================================================================== commandes (README 1 §7, README 2 §8–9)
-class Order(Base):
-    __tablename__ = "orders"
-    id: Mapped[str] = pk("ord_")
+class PublicationCharge(Base):
+    """Frais de publication par article et par période (« tarif par véhicule / par pièce », §11.2–11.3)."""
+    __tablename__ = "publication_charges"
+    __table_args__ = (UniqueConstraint("resource_type", "resource_id", "period_key", name="uq_charge_period"),)
+    id: Mapped[str] = pk("chg_")
     number: Mapped[str] = mapped_column(String(24), unique=True)
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    customer_user_id: Mapped[str | None] = fk("users.id")
-    customer_name: Mapped[str] = mapped_column(String(120))
-    customer_phone: Mapped[str] = mapped_column(String(30))
-    customer_email: Mapped[str] = mapped_column(String(160), default="")
-    tracking_hash: Mapped[str] = mapped_column(String(64), index=True)
-    mode: Mapped[str] = mapped_column(String(10))  # dine_in | pickup | delivery
-    table_label: Mapped[str] = mapped_column(String(30), default="")
-    status: Mapped[str] = mapped_column(String(32), default="created", index=True)
-    status_before_incident: Mapped[str] = mapped_column(String(32), default="")
-    subtotal: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    discount: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    delivery_fee: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    service_fee: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    payment_mode: Mapped[str] = mapped_column(String(12))  # online | at_counter | on_pickup | on_delivery
-    # unpaid | pending | paid | partially_refunded | refunded | collected_by_transit
-    payment_status: Mapped[str] = mapped_column(String(20), default="unpaid", index=True)
-    amount_paid: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    amount_refunded: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    delivery_address: Mapped[dict] = mapped_column(JSON, default=dict)
-    notes: Mapped[str] = mapped_column(String(500), default="")
-    idempotency_key: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True)
-    correlation_id: Mapped[str] = mapped_column(String(40), default="")
-    version: Mapped[int] = mapped_column(Integer, default=1)
-    confirmed_version: Mapped[int] = mapped_column(Integer, default=0)
-    confirmed_by_id: Mapped[str | None] = fk("users.id")
-    cook_id: Mapped[str | None] = fk("users.id")
-    sale_recorded: Mapped[bool] = mapped_column(Boolean, default=False)
-    received_at = mapped_column(DateTime, nullable=True)
-    check_started_at = mapped_column(DateTime, nullable=True)
-    confirmed_at = mapped_column(DateTime, nullable=True)
-    prep_started_at = mapped_column(DateTime, nullable=True)
-    prep_completed_at = mapped_column(DateTime, nullable=True)
-    completed_at = mapped_column(DateTime, nullable=True)
-    promised_at = mapped_column(DateTime, nullable=True)
-    cancel_reason: Mapped[str] = mapped_column(String(255), default="")
-    reject_reason: Mapped[str] = mapped_column(String(255), default="")
-    incident_reason: Mapped[str] = mapped_column(String(255), default="")
-    created_at = created()
-    updated_at = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
-    establishment = relationship("Establishment", lazy="selectin")
-    lines = relationship("OrderLine", order_by="OrderLine.position", lazy="selectin")
-
-
-class OrderLine(Base):
-    __tablename__ = "order_lines"
-    id: Mapped[str] = pk("oln_")
-    order_id: Mapped[str] = fk("orders.id", nullable=False)
-    item_id: Mapped[str | None] = fk("items.id")
-    menu_entry_id: Mapped[str | None] = fk("daily_menu_entries.id")
-    name: Mapped[str] = mapped_column(String(160))
-    unit_label: Mapped[str] = mapped_column(String(40), default="")
-    unit_price: Mapped[Decimal] = mapped_column(MONEY)  # prix de base + options
-    options: Mapped[list] = mapped_column(JSON, default=list)
-    quantity: Mapped[Decimal] = mapped_column(QTY)
-    line_total: Mapped[Decimal] = mapped_column(MONEY)
-    notes: Mapped[str] = mapped_column(String(255), default="")
-    # pending | confirmed | unavailable | removed | added
-    status: Mapped[str] = mapped_column(String(12), default="pending")
-    prepared: Mapped[bool] = mapped_column(Boolean, default=False)
-    position: Mapped[int] = mapped_column(Integer, default=0)
-
-
-class OrderEvent(Base):
-    """Transition horodatée : état précédent, nouvel état, acteur, poste, motif, corrélation (README 2 §9)."""
-    __tablename__ = "order_events"
-    id: Mapped[str] = pk("oev_")
-    order_id: Mapped[str] = fk("orders.id", nullable=False)
-    from_status: Mapped[str] = mapped_column(String(32), default="")
-    to_status: Mapped[str] = mapped_column(String(32))
-    actor_type: Mapped[str] = mapped_column(String(10))  # customer | staff | system | transit | device
-    actor_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    workstation: Mapped[str] = mapped_column(String(30), default="")
-    reason: Mapped[str] = mapped_column(String(255), default="")
-    correlation_id: Mapped[str] = mapped_column(String(40), default="")
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    subscription_id: Mapped[str] = fk("subscriptions.id", nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(10))
+    resource_id: Mapped[str] = mapped_column(String(32), index=True)
+    label: Mapped[str] = mapped_column(String(160))
+    period_key: Mapped[str] = mapped_column(String(32))  # identifiant de la période facturée
+    amount: Mapped[Decimal] = mapped_column(MONEY)
+    status: Mapped[str] = mapped_column(String(10), default="due", index=True)  # due | paid | waived
+    due_at = mapped_column(DateTime, nullable=False)
+    paid_at = mapped_column(DateTime, nullable=True)
+    payment_id: Mapped[str | None] = fk("payments.id")
+    waived_by_id: Mapped[str | None] = fk("users.id")
+    waive_reason: Mapped[str] = mapped_column(String(255), default="")
     created_at = created()
 
 
-class OrderProposal(Base):
-    """Modification proposée par la caisse : acceptée par le client avant tout changement (README 1 §7.2)."""
-    __tablename__ = "order_proposals"
-    id: Mapped[str] = pk("opr_")
-    order_id: Mapped[str] = fk("orders.id", nullable=False)
-    changes: Mapped[list] = mapped_column(JSON, default=list)
-    previous_total: Mapped[Decimal] = mapped_column(MONEY)
-    new_total: Mapped[Decimal] = mapped_column(MONEY)
-    message: Mapped[str] = mapped_column(String(500), default="")
-    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | accepted | declined | expired
-    expires_at = mapped_column(DateTime, nullable=False)
-    created_by_id: Mapped[str | None] = fk("users.id")
-    responded_at = mapped_column(DateTime, nullable=True)
-    created_at = created()
-
-
-class QuantityHold(Base):
-    """Réservation temporaire de quantité (README 2 §5.3) : confirmée à la caisse, libérée sinon."""
-    __tablename__ = "quantity_holds"
-    id: Mapped[str] = pk("hld_")
-    item_id: Mapped[str] = fk("items.id", nullable=False)
-    menu_entry_id: Mapped[str | None] = fk("daily_menu_entries.id")
-    order_id: Mapped[str] = fk("orders.id", nullable=False)
-    quantity: Mapped[Decimal] = mapped_column(QTY)
-    status: Mapped[str] = mapped_column(String(10), default="held", index=True)  # held | committed | released
-    expires_at = mapped_column(DateTime, nullable=False, index=True)
-    created_at = created()
-
-
-class Handoff(Base):
-    """Transfert de responsabilité : au serveur, au client (retrait) ou au livreur Y-Transit (README 1 §7.4)."""
-    __tablename__ = "handoffs"
-    id: Mapped[str] = pk("hof_")
-    order_id: Mapped[str] = fk("orders.id", nullable=False)
-    kind: Mapped[str] = mapped_column(String(10))  # service | pickup | transit
-    staff_user_id: Mapped[str | None] = fk("users.id")
-    details: Mapped[dict] = mapped_column(JSON, default=dict)
-    created_at = created()
-
-
-class TransitMission(Base):
-    """Demande de livraison Y-Transit. Une seule mission par commande ; clé d'idempotence stable (README 4 §9)."""
-    __tablename__ = "transit_missions"
-    id: Mapped[str] = pk("trm_")
-    order_id: Mapped[str] = mapped_column(String(32), ForeignKey("orders.id"), unique=True)
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    idempotency_key: Mapped[str] = mapped_column(String(80), unique=True)
-    # pending | requested | searching_courier | courier_assigned | courier_arriving | at_pickup | picked_up |
-    # in_transit | at_destination | delivered | delivery_failed | cancelled | incident | failed_to_request
-    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
-    external_id: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True)
-    external_number: Mapped[str] = mapped_column(String(30), default="")
-    fee: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    cod_amount: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    pickup_code: Mapped[str] = mapped_column(String(12), default="")
-    delivery_code: Mapped[str] = mapped_column(String(12), default="")
-    courier: Mapped[dict] = mapped_column(JSON, default=dict)
-    attempts: Mapped[int] = mapped_column(Integer, default=0)
-    last_error: Mapped[str] = mapped_column(String(255), default="")
-    next_attempt_at = mapped_column(DateTime, nullable=True, index=True)
-    requested_at = mapped_column(DateTime, nullable=True)
-    accepted_at = mapped_column(DateTime, nullable=True)
-    assigned_at = mapped_column(DateTime, nullable=True)
-    picked_up_at = mapped_column(DateTime, nullable=True)
-    delivered_at = mapped_column(DateTime, nullable=True)
-    last_status_at = mapped_column(DateTime, nullable=True)
-    last_reconciled_at = mapped_column(DateTime, nullable=True)
-    cod_remitted: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at = created()
-
-
-class TransitEvent(Base):
-    """Événement reçu de Y-Transit : authentifié, dédupliqué, enregistré (README 4 §9.2)."""
-    __tablename__ = "transit_events"
-    id: Mapped[str] = pk("tev_")
-    event_id: Mapped[str] = mapped_column(String(64), unique=True)
-    mission_id: Mapped[str | None] = fk("transit_missions.id")
-    external_id: Mapped[str] = mapped_column(String(40), default="")
-    event_type: Mapped[str] = mapped_column(String(40))
-    status: Mapped[str] = mapped_column(String(20), default="")
-    source: Mapped[str] = mapped_column(String(10), default="webhook")  # webhook | reconcile | request
-    payload: Mapped[dict] = mapped_column(JSON, default=dict)
-    applied: Mapped[bool] = mapped_column(Boolean, default=False)
-    note: Mapped[str] = mapped_column(String(255), default="")
-    received_at = created()
-
-
-# =========================================================================== paiements (README 2 §11)
 class Payment(Base):
+    """Paiements reçus par la plateforme (frais de publication). Les transactions entre clients et
+    professionnels restent hors plateforme en première version (§22.4)."""
     __tablename__ = "payments"
     id: Mapped[str] = pk("pay_")
     reference: Mapped[str] = mapped_column(String(24), unique=True)
-    purpose: Mapped[str] = mapped_column(String(14))  # order | subscription | ai_statement
-    purpose_id: Mapped[str] = mapped_column(String(48), index=True)
-    establishment_id: Mapped[str | None] = fk("establishments.id")
-    account_id: Mapped[str | None] = fk("business_accounts.id")
-    payer_user_id: Mapped[str | None] = fk("users.id")
-    # wave | orange_money | cash | card | gpu_wallet | cod
-    method: Mapped[str] = mapped_column(String(14))
+    purpose: Mapped[str] = mapped_column(String(14), default="charges")
+    payer_user_id: Mapped[str] = fk("users.id", nullable=False)
+    charge_ids: Mapped[list] = mapped_column(JSON, default=list)
+    method: Mapped[str] = mapped_column(String(14))  # wave | orange_money | bank | cash | gpu_wallet
     amount: Mapped[Decimal] = mapped_column(MONEY)
-    # pending | confirmed | failed | cancelled | refunded | partially_refunded
-    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    currency: Mapped[str] = mapped_column(String(4), default="XOF")
+    # pending | confirmed | failed | cancelled | refunded
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)
     provider_reference: Mapped[str | None] = mapped_column(String(60), unique=True, nullable=True)
-    confirmation_source: Mapped[str] = mapped_column(String(12), default="")  # webhook | staff | wallet | transit
-    recorded_by_id: Mapped[str | None] = fk("users.id")
+    confirmation_source: Mapped[str] = mapped_column(String(12), default="")  # webhook | staff | wallet
     confirmed_by_id: Mapped[str | None] = fk("users.id")
     confirmed_at = mapped_column(DateTime, nullable=True)
-    refunded_amount: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
+    receipt_number: Mapped[str | None] = mapped_column(String(24), unique=True, nullable=True)
     note: Mapped[str] = mapped_column(String(255), default="")
     created_at = created()
 
 
-class Refund(Base):
-    __tablename__ = "refunds"
-    id: Mapped[str] = pk("rfd_")
-    payment_id: Mapped[str] = fk("payments.id", nullable=False)
-    key: Mapped[str] = mapped_column(String(80), unique=True)  # idempotence
-    amount: Mapped[Decimal] = mapped_column(MONEY)
-    reason: Mapped[str] = mapped_column(String(255))
-    after_sale: Mapped[bool] = mapped_column(Boolean, default=False)
-    actor_id: Mapped[str | None] = fk("users.id")
+# =========================================================================== disponibilités, réservations (§14, §22)
+class AvailabilitySlot(Base):
+    """Périodes bloquées ou ouvertes d'une ressource (véhicule à louer, chauffeur, mécanicien)."""
+    __tablename__ = "availability_slots"
+    id: Mapped[str] = pk("slt_")
+    owner_user_id: Mapped[str] = fk("users.id", nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(10))  # vehicle | user
+    resource_id: Mapped[str] = mapped_column(String(32), index=True)
+    start_at = mapped_column(DateTime, nullable=False)
+    end_at = mapped_column(DateTime, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), default="blocked")  # blocked | available
+    note: Mapped[str] = mapped_column(String(160), default="")
     created_at = created()
 
 
-# =========================================================================== qualité (README 1 §12)
-class Rating(Base):
-    """Avis client : l'établissement et la préparation sont notés séparément de la livraison Y-Transit."""
-    __tablename__ = "ratings"
-    id: Mapped[str] = pk("rat_")
-    order_id: Mapped[str] = mapped_column(String(32), ForeignKey("orders.id"), unique=True)
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    score: Mapped[int] = mapped_column(Integer)  # établissement / préparation 1..5
-    accuracy: Mapped[int | None] = mapped_column(Integer, nullable=True)  # fiabilité des disponibilités
-    delivery_score: Mapped[int | None] = mapped_column(Integer, nullable=True)  # transmis à Y-Transit, non imputé
-    comment: Mapped[str] = mapped_column(String(500), default="")
-    status: Mapped[str] = mapped_column(String(10), default="published")  # published | hidden
+class Booking(Base):
+    __tablename__ = "bookings"
+    id: Mapped[str] = pk("bkg_")
+    number: Mapped[str] = mapped_column(String(24), unique=True)
+    customer_id: Mapped[str] = fk("users.id", nullable=False)
+    provider_id: Mapped[str] = fk("users.id", nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(10))  # vehicle | user (chauffeur, mécanicien)
+    resource_id: Mapped[str] = mapped_column(String(32), index=True)
+    shop_id: Mapped[str | None] = fk("shops.id")
+    start_at = mapped_column(DateTime, nullable=False)
+    end_at = mapped_column(DateTime, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
+    currency: Mapped[str] = mapped_column(String(4), default="XOF")
+    conditions: Mapped[str] = mapped_column(Text, default="")  # conditions figées au moment de la demande
+    message: Mapped[str] = mapped_column(Text, default="")
+    # requested | pending_confirmation | confirmed | in_progress | completed | cancelled | rejected | expired
+    status: Mapped[str] = mapped_column(String(22), default="requested", index=True)
+    status_reason: Mapped[str] = mapped_column(String(255), default="")
+    idempotency_key: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True)
+    expires_at = mapped_column(DateTime, nullable=True)
+    created_at = created()
+    updated_at = updated()
+
+
+class BookingEvent(Base):
+    __tablename__ = "booking_events"
+    id: Mapped[str] = pk("bke_")
+    booking_id: Mapped[str] = fk("bookings.id", nullable=False)
+    from_status: Mapped[str] = mapped_column(String(22), default="")
+    to_status: Mapped[str] = mapped_column(String(22))
+    actor_id: Mapped[str | None] = fk("users.id")
+    reason: Mapped[str] = mapped_column(String(255), default="")
+    created_at = created()
+
+
+# =========================================================================== messagerie (§16, §29.8)
+class Conversation(Base):
+    __tablename__ = "conversations"
+    id: Mapped[str] = pk("cnv_")
+    # vehicle | part | shop | profile | request | booking | quotation
+    context_type: Mapped[str] = mapped_column(String(10))
+    context_id: Mapped[str] = mapped_column(String(32), index=True)
+    subject: Mapped[str] = mapped_column(String(200), default="")
+    created_by_id: Mapped[str] = fk("users.id", nullable=False)
+    last_message_at = mapped_column(DateTime, default=utcnow, index=True)
+    created_at = created()
+    updated_at = updated()
+    participants = relationship("ConversationParticipant", lazy="selectin")
+
+
+class ConversationParticipant(Base):
+    __tablename__ = "conversation_participants"
+    __table_args__ = (UniqueConstraint("conversation_id", "user_id", name="uq_conv_user"),)
+    id: Mapped[str] = pk("cpt_")
+    conversation_id: Mapped[str] = fk("conversations.id", nullable=False)
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    joined_at = created()
+    last_read_at = mapped_column(DateTime, nullable=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    blocked: Mapped[bool] = mapped_column(Boolean, default=False)  # l'autre partie ne peut plus écrire
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    id: Mapped[str] = pk("msg_")
+    conversation_id: Mapped[str] = fk("conversations.id", nullable=False)
+    sender_id: Mapped[str] = fk("users.id", nullable=False)
+    content: Mapped[str] = mapped_column(Text)
+    message_type: Mapped[str] = mapped_column(String(10), default="text")  # text | system
+    sent_at = mapped_column(DateTime, default=utcnow, index=True)
+    edited_at = mapped_column(DateTime, nullable=True)
+    deleted_at = mapped_column(DateTime, nullable=True)
+
+
+class MessageRead(Base):
+    __tablename__ = "message_reads"
+    __table_args__ = (UniqueConstraint("message_id", "user_id", name="uq_msg_read"),)
+    id: Mapped[str] = pk("mrd_")
+    message_id: Mapped[str] = fk("messages.id", nullable=False)
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    read_at = created()
+
+
+# =========================================================================== demandes et devis (§15, §25)
+class ServiceRequest(Base):
+    __tablename__ = "service_requests"
+    id: Mapped[str] = pk("req_")
+    number: Mapped[str] = mapped_column(String(24), unique=True)
+    customer_id: Mapped[str] = fk("users.id", nullable=False)
+    # vehicle_rent | vehicle_buy | part | driver | mechanic
+    service_type: Mapped[str] = mapped_column(String(14), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    criteria: Mapped[dict] = mapped_column(JSON, default=dict)  # marque, modèle, pièce, référence…
+    city: Mapped[str] = mapped_column(String(80), default="", index=True)
+    region: Mapped[str] = mapped_column(String(80), default="", index=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    start_at = mapped_column(DateTime, nullable=True)
+    end_at = mapped_column(DateTime, nullable=True)
+    budget_min: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    budget_max: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    # created | published | responses_received | negotiation | accepted | completed | cancelled | expired | rejected
+    status: Mapped[str] = mapped_column(String(20), default="published", index=True)
+    accepted_provider_id: Mapped[str | None] = fk("users.id")
+    expires_at = mapped_column(DateTime, nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True)
+    created_at = created()
+    updated_at = updated()
+
+
+class ServiceResponse(Base):
+    __tablename__ = "service_request_responses"
+    __table_args__ = (UniqueConstraint("request_id", "provider_id", name="uq_response_provider"),)
+    id: Mapped[str] = pk("rsp_")
+    request_id: Mapped[str] = fk("service_requests.id", nullable=False)
+    provider_id: Mapped[str] = fk("users.id", nullable=False)
+    # interested | declined | info_requested | quoted | accepted | rejected
+    kind: Mapped[str] = mapped_column(String(16), default="interested")
+    response_text: Mapped[str] = mapped_column(Text, default="")
+    proposed_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    currency: Mapped[str] = mapped_column(String(4), default="XOF")
+    status: Mapped[str] = mapped_column(String(10), default="sent")  # sent | accepted | rejected | withdrawn
+    conversation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at = created()
+    updated_at = updated()
+
+
+class Quotation(Base):
+    __tablename__ = "quotations"
+    id: Mapped[str] = pk("quo_")
+    number: Mapped[str] = mapped_column(String(24), unique=True)
+    request_id: Mapped[str | None] = fk("service_requests.id")
+    provider_id: Mapped[str] = fk("users.id", nullable=False)  # auteur
+    customer_id: Mapped[str] = fk("users.id", nullable=False)  # destinataire
+    subject: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    amount: Mapped[Decimal] = mapped_column(MONEY)
+    currency: Mapped[str] = mapped_column(String(4), default="XOF")
+    valid_until = mapped_column(DateTime, nullable=False)
+    conditions: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(10), default="draft", index=True)  # §25
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    previous_id: Mapped[str | None] = mapped_column(String(32), nullable=True)  # contre-proposition
+    created_at = created()
+    updated_at = updated()
+
+
+class QuotationEvent(Base):
+    __tablename__ = "quotation_events"
+    id: Mapped[str] = pk("qte_")
+    quotation_id: Mapped[str] = fk("quotations.id", nullable=False)
+    from_status: Mapped[str] = mapped_column(String(10), default="")
+    to_status: Mapped[str] = mapped_column(String(10))
+    actor_id: Mapped[str | None] = fk("users.id")
+    note: Mapped[str] = mapped_column(String(255), default="")
+    created_at = created()
+
+
+# =========================================================================== confiance (§18, §29.10)
+class Review(Base):
+    __tablename__ = "reviews"
+    __table_args__ = (UniqueConstraint("author_id", "context_type", "context_id", name="uq_review_context"),)
+    id: Mapped[str] = pk("rev_")
+    author_id: Mapped[str] = fk("users.id", nullable=False)
+    target_user_id: Mapped[str] = fk("users.id", nullable=False)
+    service_type: Mapped[str] = mapped_column(String(14))  # dealer | parts_seller | driver | mechanic
+    context_type: Mapped[str] = mapped_column(String(10))  # booking | quotation | request
+    context_id: Mapped[str] = mapped_column(String(32))
+    criteria: Mapped[dict] = mapped_column(JSON, default=dict)  # critères propres à l'activité (§18.2)
+    rating: Mapped[int] = mapped_column(Integer)
+    comment: Mapped[str] = mapped_column(Text, default="")
+    verification_status: Mapped[str] = mapped_column(String(10), default="verified")  # verified | unverified
+    status: Mapped[str] = mapped_column(String(10), default="published", index=True)  # published | hidden
     moderation_note: Mapped[str] = mapped_column(String(255), default="")
+    created_at = created()
+
+
+class Report(Base):
+    __tablename__ = "reports"
+    id: Mapped[str] = pk("rpt_")
+    reporter_id: Mapped[str] = fk("users.id", nullable=False)
+    # vehicle | part | shop | profile | message | review | behavior
+    target_type: Mapped[str] = mapped_column(String(10), index=True)
+    target_id: Mapped[str] = mapped_column(String(32), index=True)
+    reason: Mapped[str] = mapped_column(String(30))
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open | in_review | resolved | rejected
+    resolution: Mapped[str] = mapped_column(Text, default="")
+    handled_by_id: Mapped[str | None] = fk("users.id")
+    handled_at = mapped_column(DateTime, nullable=True)
+    created_at = created()
+
+
+class VerificationRecord(Base):
+    """Vérifications humaines (§18.1) — distinctes de l'analyse de cohérence par IA."""
+    __tablename__ = "verification_records"
+    id: Mapped[str] = pk("ver_")
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    shop_id: Mapped[str | None] = fk("shops.id")
+    # phone | identity | professional_documents | shop
+    verification_type: Mapped[str] = mapped_column(String(24))
+    document_key: Mapped[str | None] = mapped_column(String(255), nullable=True)  # fichier privé
+    note: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)  # pending | verified | rejected
+    reviewed_by_id: Mapped[str | None] = fk("users.id")
+    reviewed_at = mapped_column(DateTime, nullable=True)
+    review_note: Mapped[str] = mapped_column(String(255), default="")
     created_at = created()
 
 
 class Favorite(Base):
     __tablename__ = "favorites"
-    __table_args__ = (UniqueConstraint("user_id", "establishment_id"),)
+    __table_args__ = (UniqueConstraint("user_id", "target_type", "target_id", name="uq_favorite"),)
     id: Mapped[str] = pk("fav_")
     user_id: Mapped[str] = fk("users.id", nullable=False)
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
+    target_type: Mapped[str] = mapped_column(String(10))  # vehicle | part | shop | profile
+    target_id: Mapped[str] = mapped_column(String(32), index=True)
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)  # prix / disponibilité suivis (§23)
     created_at = created()
 
 
+# =========================================================================== validation Y-GPU (§19, §29.11)
+class EntityVersion(Base):
+    __tablename__ = "entity_versions"
+    __table_args__ = (UniqueConstraint("entity_type", "entity_id", "version_number", name="uq_entity_version"),)
+    id: Mapped[str] = pk("evr_")
+    entity_type: Mapped[str] = mapped_column(String(10))  # vehicle | part | shop | profile
+    entity_id: Mapped[str] = mapped_column(String(32), index=True)
+    version_number: Mapped[int] = mapped_column(Integer)
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    sensitive_change: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by_id: Mapped[str | None] = fk("users.id")
+    created_at = created()
+
+
+class ValidationRequest(Base):
+    __tablename__ = "validation_requests"
+    id: Mapped[str] = pk("vrq_")
+    request_id: Mapped[str] = mapped_column(String(40), unique=True)  # transmis à Y-GPU (idempotence)
+    entity_type: Mapped[str] = mapped_column(String(10), index=True)
+    entity_id: Mapped[str] = mapped_column(String(32), index=True)
+    entity_version: Mapped[int] = mapped_column(Integer)
+    owner_id: Mapped[str] = fk("users.id", nullable=False)
+    operation: Mapped[str] = mapped_column(String(8), default="CREATE")  # CREATE | UPDATE
+    # submitted | pending_gpu | analysis_completed | gpu_unavailable | dead_letter | stale | decided
+    status: Mapped[str] = mapped_column(String(20), default="submitted", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at = mapped_column(DateTime, nullable=True, index=True)
+    last_error: Mapped[str] = mapped_column(String(255), default="")
+    engine: Mapped[str] = mapped_column(String(10), default="")  # ygpu | local
+    # approved | rejected | review (décision métier de Y-Motors, §19.7)
+    decision: Mapped[str] = mapped_column(String(10), default="")
+    decision_reason: Mapped[str] = mapped_column(String(255), default="")
+    decided_by_id: Mapped[str | None] = fk("users.id")  # administrateur, le cas échéant
+    settings_version: Mapped[int] = mapped_column(Integer, default=0)
+    submitted_at = created()
+    completed_at = mapped_column(DateTime, nullable=True)
+    decided_at = mapped_column(DateTime, nullable=True)
+
+
+class ValidationResult(Base):
+    __tablename__ = "validation_results"
+    id: Mapped[str] = pk("vrs_")
+    validation_request_id: Mapped[str] = fk("validation_requests.id", nullable=False)
+    coherence_status: Mapped[str] = mapped_column(String(12))  # COHERENT | PARTIAL | INCOHERENT | UNKNOWN
+    findings: Mapped[list] = mapped_column(JSON, default=list)
+    confidence: Mapped[float] = mapped_column(Float, default=0)
+    raw_result: Mapped[dict] = mapped_column(JSON, default=dict)
+    model_version: Mapped[str] = mapped_column(String(60), default="")
+    created_at = created()
+
+
+# =========================================================================== assistant (§20, §29.12)
+class AIConversation(Base):
+    __tablename__ = "ai_conversations"
+    id: Mapped[str] = pk("aic_")
+    user_id: Mapped[str | None] = fk("users.id")
+    session_reference: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    title: Mapped[str] = mapped_column(String(120), default="Nouvelle conversation")
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open | closed
+    context: Mapped[dict] = mapped_column(JSON, default=dict)  # derniers critères compris
+    model: Mapped[str] = mapped_column(String(60), default="")
+    created_at = created()
+    updated_at = updated()
+
+
+class AIMessage(Base):
+    __tablename__ = "ai_messages"
+    id: Mapped[str] = pk("aim_")
+    conversation_id: Mapped[str] = fk("ai_conversations.id", nullable=False)
+    role: Mapped[str] = mapped_column(String(10))  # user | assistant | system
+    content: Mapped[str] = mapped_column(Text)
+    results: Mapped[dict] = mapped_column(JSON, default=dict)  # résultats réels fournis par Y-Motors
+    engine: Mapped[str] = mapped_column(String(10), default="")
+    created_at = created()
+
+
+# =========================================================================== statistiques
 class DailyStat(Base):
     __tablename__ = "daily_stats"
-    __table_args__ = (UniqueConstraint("establishment_id", "day", "metric"),)
+    __table_args__ = (UniqueConstraint("owner_id", "subject_id", "day", "metric", name="uq_daily_stat"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    day = mapped_column(Date, nullable=False, index=True)
-    metric: Mapped[str] = mapped_column(String(24))  # page_view | item_view | favorite | order_created ...
+    owner_id: Mapped[str] = mapped_column(String(32), index=True)  # professionnel concerné ou "platform"
+    subject_id: Mapped[str] = mapped_column(String(32), default="")  # boutique / annonce / ""
+    day = mapped_column(Date, nullable=False)
+    metric: Mapped[str] = mapped_column(String(24))
     value: Mapped[int] = mapped_column(Integer, default=0)
 
 
-# =========================================================================== stocks et approvisionnement (README 1 §9)
-class Ingredient(Base):
-    __tablename__ = "ingredients"
-    __table_args__ = (UniqueConstraint("establishment_id", "name"),)
-    id: Mapped[str] = pk("ing_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    name: Mapped[str] = mapped_column(String(120))
-    unit: Mapped[str] = mapped_column(String(6))  # g | kg | ml | l | unit
-    stock: Mapped[Decimal] = mapped_column(QTY, default=ZERO)
-    alert_threshold: Mapped[Decimal] = mapped_column(QTY, default=ZERO)
-    avg_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4), default=ZERO)  # coût moyen par unité
-    track_lots: Mapped[bool] = mapped_column(Boolean, default=False)
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
+class SearchLog(Base):
+    """Recherches (sans identité) : produits les plus recherchés, conversion recherche → demande (§28)."""
+    __tablename__ = "search_logs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    domain: Mapped[str] = mapped_column(String(10), index=True)
+    terms: Mapped[str] = mapped_column(String(160), default="")
+    results: Mapped[int] = mapped_column(Integer, default=0)
     created_at = created()
 
 
-class StockLot(Base):
-    __tablename__ = "stock_lots"
-    id: Mapped[str] = pk("lot_")
-    ingredient_id: Mapped[str] = fk("ingredients.id", nullable=False)
-    code: Mapped[str] = mapped_column(String(40))
-    expiry_date = mapped_column(Date, nullable=True, index=True)
-    quantity_remaining: Mapped[Decimal] = mapped_column(QTY, default=ZERO)
-    created_at = created()
-
-
-class StockMovement(Base):
-    """Mouvement de stock (le stock n'est jamais modifié sans mouvement). reference = idempotence."""
-    __tablename__ = "stock_movements"
-    id: Mapped[str] = pk("smv_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    ingredient_id: Mapped[str] = fk("ingredients.id", nullable=False)
-    # purchase | entry | exit | consumption | loss | breakage | expired | inventory
-    kind: Mapped[str] = mapped_column(String(12))
-    quantity: Mapped[Decimal] = mapped_column(QTY)  # signé, dans l'unité de l'ingrédient
-    unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4), default=ZERO)
-    lot_id: Mapped[str | None] = fk("stock_lots.id")
-    reference: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True)
-    reason: Mapped[str] = mapped_column(String(255), default="")
-    balance_after: Mapped[Decimal] = mapped_column(QTY, default=ZERO)
-    actor_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    created_at = created()
-
-
-class RecipeLine(Base):
-    """Recette théorique : quantité d'ingrédient par unité vendue (README 1 §9)."""
-    __tablename__ = "recipe_lines"
-    __table_args__ = (UniqueConstraint("item_id", "ingredient_id"),)
-    id: Mapped[str] = pk("rcp_")
-    item_id: Mapped[str] = fk("items.id", nullable=False)
-    ingredient_id: Mapped[str] = fk("ingredients.id", nullable=False)
-    quantity: Mapped[Decimal] = mapped_column(QTY)
-    unit: Mapped[str] = mapped_column(String(6))
-    ingredient = relationship("Ingredient", lazy="selectin")
-
-
-class InventoryCount(Base):
-    __tablename__ = "inventory_counts"
-    id: Mapped[str] = pk("inv_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    status: Mapped[str] = mapped_column(String(10), default="draft")  # draft | validated
-    note: Mapped[str] = mapped_column(String(255), default="")
-    lines: Mapped[list] = mapped_column(JSON, default=list)  # [{ingredient_id, expected, counted}]
-    created_by_id: Mapped[str | None] = fk("users.id")
-    validated_by_id: Mapped[str | None] = fk("users.id")
-    validated_at = mapped_column(DateTime, nullable=True)
-    created_at = created()
-
-
-class Supplier(Base):
-    """Fournisseur de l'établissement : externe, ou établissement fournisseur inscrit sur Y-Motors."""
-    __tablename__ = "suppliers"
-    id: Mapped[str] = pk("sup_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    name: Mapped[str] = mapped_column(String(160))
-    phone: Mapped[str] = mapped_column(String(30), default="")
-    linked_establishment_id: Mapped[str | None] = fk("establishments.id")
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at = created()
-
-
-class Purchase(Base):
-    __tablename__ = "purchases"
-    id: Mapped[str] = pk("pur_")
+# =========================================================================== comptabilité des professionnels
+class BusinessEntry(Base):
+    """Opérations de gestion déclarées par un professionnel (vente, achat, charge) : alimentent sa comptabilité."""
+    __tablename__ = "business_entries"
+    id: Mapped[str] = pk("bse_")
     number: Mapped[str] = mapped_column(String(24), unique=True)
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    supplier_id: Mapped[str] = fk("suppliers.id", nullable=False)
-    status: Mapped[str] = mapped_column(String(10), default="draft")  # draft | received | cancelled
-    lines: Mapped[list] = mapped_column(JSON, default=list)  # [{ingredient_id, quantity, unit, unit_cost, lot, expiry}]
-    total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    paid: Mapped[bool] = mapped_column(Boolean, default=False)
-    method: Mapped[str] = mapped_column(String(14), default="")
-    invoice_key: Mapped[str] = mapped_column(String(255), default="")
-    created_by_id: Mapped[str | None] = fk("users.id")
-    received_at = mapped_column(DateTime, nullable=True)
-    created_at = created()
-    supplier = relationship("Supplier", lazy="selectin")
-
-
-class SupplyOrder(Base):
-    """Commande entre professionnels (README 1 §5) : vendeur réel, conditions acceptées, historique des échanges."""
-    __tablename__ = "supply_orders"
-    id: Mapped[str] = pk("spo_")
-    number: Mapped[str] = mapped_column(String(24), unique=True)
-    buyer_establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    supplier_establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    # requested | accepted | rejected | shipped | received | cancelled
-    status: Mapped[str] = mapped_column(String(10), default="requested", index=True)
-    lines: Mapped[list] = mapped_column(JSON, default=list)  # instantané : item, nom, unité, qté, prix, total
-    terms: Mapped[dict] = mapped_column(JSON, default=dict)  # conditions du fournisseur acceptées par l'acheteur
-    total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
-    paid: Mapped[bool] = mapped_column(Boolean, default=False)  # règlement confirmé par le fournisseur
-    payment_method: Mapped[str] = mapped_column(String(14), default="")
-    payment_reference: Mapped[str] = mapped_column(String(60), default="")
-    payment_sent_at = mapped_column(DateTime, nullable=True)  # règlement déclaré par l'acheteur
-    stocked: Mapped[bool] = mapped_column(Boolean, default=False)
-    reject_reason: Mapped[str] = mapped_column(String(255), default="")
-    requested_by_id: Mapped[str | None] = fk("users.id")
-    created_at = created()
-    updated_at = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
-
-
-class SupplyMessage(Base):
-    __tablename__ = "supply_messages"
-    id: Mapped[str] = pk("spm_")
-    supply_order_id: Mapped[str] = fk("supply_orders.id", nullable=False)
-    author_user_id: Mapped[str | None] = fk("users.id")
-    side: Mapped[str] = mapped_column(String(8))  # buyer | supplier | system
-    body: Mapped[str] = mapped_column(Text)
-    created_at = created()
-
-
-class Expense(Base):
-    __tablename__ = "expenses"
-    id: Mapped[str] = pk("exp_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
-    category: Mapped[str] = mapped_column(String(20))
-    label: Mapped[str] = mapped_column(String(200))
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    scope_id: Mapped[str] = mapped_column(String(32), index=True)  # boutique ou "user:<id>"
+    kind: Mapped[str] = mapped_column(String(12))  # sale | purchase | expense | collection | settlement
+    category: Mapped[str] = mapped_column(String(24), default="")
+    label: Mapped[str] = mapped_column(String(160))
     amount: Mapped[Decimal] = mapped_column(MONEY)
-    method: Mapped[str] = mapped_column(String(14))
-    actor_id: Mapped[str | None] = fk("users.id")
+    method: Mapped[str] = mapped_column(String(14), default="cash")  # cash | wave | orange_money | bank | credit
+    resource_type: Mapped[str] = mapped_column(String(10), default="")
+    resource_id: Mapped[str] = mapped_column(String(32), default="")
+    reference: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
     created_at = created()
 
 
@@ -843,8 +870,8 @@ class Expense(Base):
 class LocalDevice(Base):
     __tablename__ = "local_devices"
     id: Mapped[str] = pk("dev_")
-    establishment_id: Mapped[str] = fk("establishments.id", nullable=False)
     user_id: Mapped[str] = fk("users.id", nullable=False)
+    shop_id: Mapped[str | None] = fk("shops.id")
     name: Mapped[str] = mapped_column(String(80))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     status: Mapped[str] = mapped_column(String(10), default="active")  # active | revoked
@@ -914,7 +941,7 @@ class Withdrawal(Base):
 
 
 class ApiRequestLog(Base):
-    """Journal des appels entrants machine (webhooks, appareils locaux, Workshop Cloud). Aucun corps sensible."""
+    """Journal des appels entrants machine (webhooks, appareils locaux, Y-GPU). Aucun corps sensible."""
     __tablename__ = "api_request_logs"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     request_id: Mapped[str] = mapped_column(String(40), index=True)
@@ -926,19 +953,20 @@ class ApiRequestLog(Base):
     created_at = created()
 
 
-# =========================================================================== transverses
-class Document(Base):
-    __tablename__ = "documents"
-    id: Mapped[str] = pk("doc_")
-    key: Mapped[str] = mapped_column(String(255), unique=True)
-    kind: Mapped[str] = mapped_column(String(24))
-    owner_type: Mapped[str] = mapped_column(String(24))
-    owner_id: Mapped[str] = mapped_column(String(32), index=True)
-    filename: Mapped[str] = mapped_column(String(160), default="")
-    uploaded_by_id: Mapped[str | None] = fk("users.id")
+class ApiToken(Base):
+    """Jeton d'accès à l'API REST /api/v1 (application mobile, intégrations) — révocable, haché."""
+    __tablename__ = "api_tokens"
+    id: Mapped[str] = pk("atk_")
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    name: Mapped[str] = mapped_column(String(80), default="")
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at = mapped_column(DateTime, nullable=False)
+    revoked_at = mapped_column(DateTime, nullable=True)
+    last_used_at = mapped_column(DateTime, nullable=True)
     created_at = created()
 
 
+# =========================================================================== transverses
 class Counter(Base):
     __tablename__ = "document_counters"
     name: Mapped[str] = mapped_column(String(40), primary_key=True)
@@ -953,13 +981,30 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text, default="")
     link: Mapped[str] = mapped_column(String(255), default="")
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
     dedup_key: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
     read_at = mapped_column(DateTime, nullable=True)
     created_at = created()
 
 
+class MailQueue(Base):
+    """Notifications email différées et réessayées (§21.3). Jamais de lien d'authentification ici :
+    les liens de vérification et de réinitialisation sont envoyés immédiatement et jamais stockés en clair."""
+    __tablename__ = "mail_queue"
+    id: Mapped[str] = pk("mq_")
+    to: Mapped[str] = mapped_column(String(160))
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[str] = mapped_column(String(8), default="pending", index=True)  # pending | sent | failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at = mapped_column(DateTime, default=utcnow)
+    last_error: Mapped[str] = mapped_column(String(255), default="")
+    created_at = created()
+
+
 class AuditLog(Base):
-    """Journal d'audit (§21.5) — jamais de secret ni de mot de passe."""
+    """Journal d'audit (§5.4, §29.15) — jamais de secret ni de mot de passe."""
     __tablename__ = "audit_logs"
     id: Mapped[str] = pk("aud_")
     actor_type: Mapped[str] = mapped_column(String(12), default="user")
@@ -976,7 +1021,7 @@ class AuditLog(Base):
 
 
 class OutboxEvent(Base):
-    """Transactional outbox : écrit dans la même transaction que l'opération métier (§18.7)."""
+    """Transactional outbox : écrit dans la même transaction que l'opération métier."""
     __tablename__ = "outbox_events"
     seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     id: Mapped[str] = mapped_column(String(36), unique=True)
@@ -998,10 +1043,15 @@ class JobRun(Base):
     finished_at = mapped_column(DateTime, nullable=True)
 
 
-
-Index("ix_orders_est_status", Order.establishment_id, Order.status)
-Index("ix_orders_est_created", Order.establishment_id, Order.created_at)
-Index("ix_items_est_avail", Item.establishment_id, Item.availability)
-Index("ix_holds_item_status", QuantityHold.item_id, QuantityHold.status)
-Index("ix_movements_ing_created", StockMovement.ingredient_id, StockMovement.created_at)
-Index("ix_order_events_order", OrderEvent.order_id, OrderEvent.created_at)
+Index("ix_vehicles_pub", Vehicle.status, Vehicle.category, Vehicle.brand)
+Index("ix_vehicles_owner_status", Vehicle.owner_user_id, Vehicle.status)
+Index("ix_parts_pub", Part.status, Part.category, Part.brand)
+Index("ix_parts_owner_status", Part.owner_user_id, Part.status)
+Index("ix_shops_geo", Shop.lat, Shop.lng)
+Index("ix_profiles_geo", Profile.lat, Profile.lng)
+Index("ix_bookings_resource", Booking.resource_type, Booking.resource_id, Booking.status)
+Index("ix_slots_resource", AvailabilitySlot.resource_type, AvailabilitySlot.resource_id)
+Index("ix_messages_conv", Message.conversation_id, Message.sent_at)
+Index("ix_usage_lookup", SubscriptionUsage.user_id, SubscriptionUsage.resource_type, SubscriptionUsage.usage_status)
+Index("ix_reviews_target", Review.target_user_id, Review.status)
+Index("ix_vreq_entity", ValidationRequest.entity_type, ValidationRequest.entity_id, ValidationRequest.entity_version)

@@ -50,7 +50,7 @@ def _jsonable(value):
     return str(value)
 
 
-def emit(event_type, entity_id="", **payload):
+def emit(event_type, entity_id="", /, **payload):
     """Écrit l'événement métier dans l'outbox, dans la même transaction que l'opération (§18.7)."""
     ev = OutboxEvent(id=str(uuid.uuid4()), event_type=event_type, entity_id=str(entity_id or ""),
                      correlation_id=correlation_id(), payload={k: _jsonable(v) for k, v in payload.items()})
@@ -86,8 +86,8 @@ def notify(user_id, category, title, body="", link="", email=False, sms=False, d
     if email or sms:
         user = Session.get(User, user_id)
         from . import mailer
-        if email and user and user.email:
-            mailer.send_email(user.email, title, "notification", title=title, body=body, link=link, text=body)
+        if email and user and user.email and user.state not in ("deactivated",):
+            mailer.queue(user.email, title, body, link)
         if sms and user and user.phone:
             mailer.send_sms(user.phone, f"Y-Motors : {title}")
     return n

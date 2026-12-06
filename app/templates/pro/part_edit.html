@@ -1,0 +1,68 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge, validation_box %}
+{% block title %}{{ p.name if p else 'Nouvelle pièce' }}{% endblock %}
+{% block main %}
+{% call page_head(p.name if p else 'Nouvelle pièce', (STATUS[p.status] ~ ' · version ' ~ p.version) if p else '', url_for('pro.part_list')) %}
+  {% if p and p.status in ('published', 'out_of_stock') %}<a class="btn btn-sm btn-outline" href="{{ url_for('public.part', part_id=p.id) }}">Voir l'annonce</a>{% endif %}
+{% endcall %}
+{% if p %}{{ validation_box(validation, results) }}{% if missing %}<div class="notice small">À compléter avant soumission : {{ missing | join(', ') }}.</div>{% endif %}
+  {% if p.status_reason %}<div class="notice small">{{ p.status_reason }}</div>{% endif %}{% endif %}
+<form class="form card card-body" method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="save">
+  <div class="grid g3">
+    <div class="field"><label>Nom *</label><input name="name" required maxlength="160" value="{{ p.name if p }}"></div>
+    <div class="field"><label>Catégorie *</label><select name="category" required><option value="">—</option>{% for c in categories %}<option value="{{ c.code }}" {{ 'selected' if p and p.category == c.code }}>{{ c.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Type *</label><input name="part_type" required maxlength="80" value="{{ p.part_type if p }}"></div></div>
+  <div class="grid g4">
+    <div class="field"><label>Marque</label><input name="brand" maxlength="60" value="{{ p.brand if p }}"></div>
+    <div class="field"><label>Référence constructeur</label><input name="manufacturer_reference" maxlength="80" value="{{ p.manufacturer_reference if p }}"></div>
+    <div class="field"><label>État *</label><select name="condition">{% for k, v in CONDITIONS.items() %}<option value="{{ k }}" {{ 'selected' if p and p.condition == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Prix indicatif (FCFA) *</label><input name="price" inputmode="numeric" required value="{{ p.price | int if p }}"></div></div>
+  <div class="field"><label>Description *</label><textarea name="description" rows="4" maxlength="4000">{{ p.description if p }}</textarea></div>
+  <h3>Compatibilités</h3>
+  {% set compat = p.compatibilities if p else [] %}
+  <div class="table-wrap"><table class="table compat-table" data-compat><thead><tr><th>Type</th><th>Marque</th><th>Modèle</th><th>De</th><th>À</th><th>Motorisation</th><th>Réf.</th></tr></thead><tbody>
+    {% for c in (compat | list) + [none] %}{% set n = loop.index0 %}<tr>
+      <td><select name="compat_{{ n }}_type"><option value="">—</option>{% for vc in vehicle_categories %}<option value="{{ vc.code }}" {{ 'selected' if c and c.vehicle_type == vc.code }}>{{ vc.name }}</option>{% endfor %}</select></td>
+      <td><input name="compat_{{ n }}_brand" maxlength="60" list="brand-list" value="{{ c.vehicle_brand if c }}"></td><td><input name="compat_{{ n }}_model" maxlength="80" value="{{ c.vehicle_model if c }}"></td>
+      <td><input name="compat_{{ n }}_year_from" inputmode="numeric" maxlength="4" size="5" value="{{ c.year_from if c and c.year_from }}"></td><td><input name="compat_{{ n }}_year_to" inputmode="numeric" maxlength="4" size="5" value="{{ c.year_to if c and c.year_to }}"></td>
+      <td><input name="compat_{{ n }}_engine" maxlength="60" value="{{ c.engine if c }}"></td><td><input name="compat_{{ n }}_reference" maxlength="80" value="{{ c.reference if c }}"></td></tr>{% endfor %}</tbody></table></div>
+  <datalist id="brand-list">{% for b in brands %}<option value="{{ b.name }}">{% endfor %}</datalist>
+  <input type="hidden" name="compat_rows" value="{{ (compat | length) + 1 }}" data-compat-rows>
+  <button type="button" class="btn btn-sm btn-outline" data-add-compat style="justify-self:start"><i class="fa-solid fa-plus"></i> Ligne</button>
+  <h3>Photos (5 au plus)</h3>
+  {% if p and p.images %}<div class="thumbs">{% for k in p.images %}<div class="thumb"><img src="{{ url_for('public.media', key=k) }}" alt=""><label class="small"><input type="radio" name="primary" value="{{ k }}" {{ 'checked' if loop.first }}> principale</label><label class="small"><input type="checkbox" name="remove_image" value="{{ k }}"> retirer</label></div>{% endfor %}</div>
+  <div class="grid g2"><div class="field"><label>Remplacer</label><select name="replace_key"><option value="">—</option>{% for k in p.images %}<option value="{{ k }}">Photo {{ loop.index }}</option>{% endfor %}</select></div><div class="field"><label>Nouvelle image</label><input type="file" name="replacement" accept="image/png,image/jpeg,image/webp"></div></div>{% endif %}
+  <div class="field"><label>Ajouter des photos</label><input type="file" name="images" multiple accept="image/png,image/jpeg,image/webp"></div>
+  <button class="btn">Enregistrer</button>
+</form>
+{% if p %}
+<div class="grid g2" style="margin-top:1rem;align-items:start">
+  <div class="card card-body"><h3>Publication</h3>
+    {% if p.status in ('draft', 'validation_failed') %}
+      <form method="post">{{ csrf() }}<input type="hidden" name="action" value="submit"><button class="btn" {{ 'disabled' if missing }}>Soumettre à la validation</button></form>{% endif %}
+    {% if p.status == 'approved' %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="publish"><button class="btn">Publier</button></form><p class="small muted">Consomme un emplacement de forfait et génère les frais de la période.</p>{% endif %}
+    {% if transitions %}<form class="form row" method="post" style="margin-top:.8rem">{{ csrf() }}<input type="hidden" name="action" value="status"><select name="status">{% for t in transitions %}<option value="{{ t }}">{{ STATUS[t] }}</option>{% endfor %}</select><input name="reason" maxlength="255" placeholder="Motif"><button class="btn btn-sm btn-outline">Appliquer</button></form>{% endif %}
+  </div>
+  <div class="card card-body"><h3>Boutiques</h3>
+    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="shops">
+      {% set linked = p.shop_links | map(attribute='shop_id') | list %}
+      {% for s in my_shops %}<label class="opt"><input type="checkbox" name="shop_ids" value="{{ s.id }}" {{ 'checked' if s.id in linked }}> {{ s.name }} {{ badge(s.status) }}</label>{% else %}<p class="muted">Créez d'abord une boutique.</p>{% endfor %}
+      <button class="btn btn-sm">Enregistrer</button></form></div>
+</div>
+{% for l in p.shop_links %}
+<div class="card" style="margin-top:1rem"><div class="card-head"><h3>{{ l.shop.name }}</h3><span>Stock : <strong>{{ l.stock_quantity }}</strong> {% if l.alert_threshold and l.stock_quantity <= l.alert_threshold %}<span class="badge red">bas</span>{% endif %}</span></div><div class="card-body grid g2" style="align-items:start">
+  <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="link"><input type="hidden" name="shop_id" value="{{ l.shop_id }}">
+    <div class="grid g3"><div class="field"><label>Prix en boutique</label><input name="price_override" inputmode="numeric" value="{{ l.price_override | int if l.price_override }}" placeholder="{{ p.price | int }}"></div>
+      <div class="field"><label>Seuil d'alerte</label><input name="alert_threshold" type="number" min="0" value="{{ l.alert_threshold }}"></div>
+      <div class="field"><label>Disponibilité</label><select name="availability_status"><option value="available" {{ 'selected' if l.availability_status == 'available' }}>Disponible</option><option value="unavailable" {{ 'selected' if l.availability_status == 'unavailable' }}>Indisponible</option></select></div></div>
+    <button class="btn btn-sm btn-outline">Enregistrer</button></form>
+  <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="stock"><input type="hidden" name="shop_id" value="{{ l.shop_id }}"><input type="hidden" name="idem" value="{{ idem }}-{{ loop.index }}">
+    <div class="grid g3"><div class="field"><label>Mouvement</label><select name="kind">{% for k, v in MOVEMENTS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Quantité</label><input name="quantity" inputmode="numeric" required></div><div class="field"><label>Prix unitaire</label><input name="unit_amount" inputmode="numeric" placeholder="vente/achat"></div></div>
+    <div class="grid g2"><div class="field"><label>Règlement</label><select name="method">{% for k, v in payment_methods.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div><div class="field"><label>Motif</label><input name="reason" maxlength="255"></div></div>
+    <button class="btn btn-sm">Enregistrer le mouvement</button></form>
+</div></div>{% endfor %}
+{% if movements %}<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Derniers mouvements</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Boutique</th><th>Type</th><th class="right">Qté</th><th class="right">Solde</th><th>Motif</th></tr></thead><tbody>
+  {% set lmap = {} %}{% for l in p.shop_links %}{% set _ = lmap.update({l.id: l.shop.name}) %}{% endfor %}{% for m in movements %}<tr><td class="small">{{ m.created_at | dt }}</td><td>{{ lmap.get(m.part_shop_id, '—') }}</td><td>{{ MOVEMENTS[m.kind] }}</td><td class="right">{{ '%+d' % m.quantity }}</td><td class="right">{{ m.balance_after }}</td><td class="small">{{ m.reason }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, badge, empty %}
+{% block title %}Réservations{% endblock %}
+{% block main %}
+{% call page_head('Réservations', 'Véhicules à louer, chauffeurs et mécaniciens') %}{% endcall %}
+{% macro table(rows, who) %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>{{ 'Professionnel' if who == 'provider' else 'Client' }}</th><th>Période</th><th>Montant</th><th>Statut</th></tr></thead><tbody>
+  {% for b in rows %}<tr><td><a href="{{ url_for('public.booking', booking_id=b.id) }}" class="mono">{{ b.number }}</a></td>
+    <td>{{ user_name(b.provider_id if who == 'provider' else b.customer_id) }}</td>
+    <td class="small">{{ b.start_at | dt }} → {{ b.end_at | dt }}</td><td>{{ b.amount | fcfa }}</td><td>{{ badge(b.status) }}</td></tr>{% endfor %}</tbody></table></div>
+{% endmacro %}
+{% if received %}<div class="card"><div class="card-head"><h3>Reçues</h3></div>{{ table(received, 'customer') }}</div>{% endif %}
+<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Mes demandes de réservation</h3></div>
+  {% if mine %}{{ table(mine, 'provider') }}{% else %}<div class="card-body">{{ empty('fa-calendar-days', 'Aucune réservation. Réservez un véhicule à louer ou un professionnel depuis sa fiche.') }}</div>{% endif %}</div>
+{% endblock %}

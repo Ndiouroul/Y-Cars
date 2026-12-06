@@ -3,7 +3,7 @@
 {% from "partials/accounting.html" import period_form, overview, journal_table with context %}
 {% block title %}Comptabilité{% endblock %}
 {% block main %}
-{% call page_head('Comptabilité', 'Plateforme et établissements — journal chaîné, clôtures signées, anomalies') %}<span class="badge">position {{ status.position }}</span>{% endcall %}
+{% call page_head('Comptabilité', 'Plateforme et professionnels — journal chaîné, clôtures signées, anomalies') %}<span class="badge">position {{ status.position }}</span>{% endcall %}
 {% call period_form(params) %}<select name="scope_id"><option value="">Tous les périmètres</option>{% for k, v in names.items() %}<option value="{{ k }}" {{ 'selected' if params.scope_id == k }}>{{ v }}</option>{% endfor %}</select>{% endcall %}
 {{ overview(data) }}
 <div class="grid g3" style="margin-top:1rem">

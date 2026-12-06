@@ -1,0 +1,12 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Évaluations{% endblock %}
+{% block main %}
+{% call page_head('Évaluations', 'Uniquement après une prestation réelle ; masquage motivé') %}{% endcall %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Note</th><th>Commentaire</th><th>Auteur → professionnel</th><th>Statut</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr><td><strong>{{ r.rating }}/5</strong></td><td>{{ r.comment }}<div class="small muted">{{ r.context_type }} · {{ r.created_at | dt }}</div></td>
+  <td class="small">{{ users[r.author_id].display_name if r.author_id in users }} → {{ users[r.target_user_id].display_name if r.target_user_id in users }}</td><td>{{ badge(r.status) }}{% if r.moderation_note %}<div class="small muted">{{ r.moderation_note }}</div>{% endif %}</td>
+  <td><form class="row" method="post">{{ csrf() }}<input type="hidden" name="review_id" value="{{ r.id }}"><input name="note" maxlength="255" placeholder="Motif" required>
+    {% if r.status == 'published' %}<button class="btn btn-sm btn-outline" name="action" value="hide">Masquer</button>{% else %}<button class="btn btn-sm btn-outline" name="action" value="publish">Republier</button>{% endif %}</form></td></tr>
+{% else %}<tr><td class="muted">Aucune évaluation.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

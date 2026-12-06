@@ -1,0 +1,26 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head %}
+{% block title %}Nouvelle demande{% endblock %}
+{% block main %}
+{% call page_head('Publier une demande', 'Diffusée uniquement aux professionnels concernés de votre zone', url_for('public.my_requests')) %}{% endcall %}
+<form class="form card card-body" method="post" style="max-width:820px">{{ csrf() }}<input type="hidden" name="idem" value="{{ idem }}">
+  <div class="field"><label>Type de demande *</label><select name="service_type" required data-request-type>{% for k, v in TYPES.items() %}<option value="{{ k }}" {{ 'selected' if stype == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="field"><label>Titre *</label><input name="title" required maxlength="160" placeholder="Ex. Plaquettes de frein pour Toyota Corolla 2012"></div>
+  <div class="field"><label>Description</label><textarea name="description" rows="4" maxlength="4000"></textarea></div>
+  <div class="grid g3" data-for="vehicle_rent vehicle_buy part">
+    <div class="field"><label>Marque</label><select name="brand"><option value="">—</option>{% for b in brands %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Modèle</label><input name="model" maxlength="80"></div>
+    <div class="field"><label>Année</label><input name="year" inputmode="numeric" maxlength="4"></div></div>
+  <div class="grid g2" data-for="part"><div class="field"><label>Pièce</label><input name="part_name" maxlength="80"></div><div class="field"><label>Référence</label><input name="reference" maxlength="80"></div></div>
+  <div class="grid g2" data-for="driver mechanic vehicle_rent vehicle_buy"><div class="field"><label>Type de véhicule</label><select name="vehicle_type"><option value="">—</option>{% for c in categories %}<option value="{{ c.code }}">{{ c.name }}</option>{% endfor %}</select></div>
+    <div class="field" data-for="driver"><label>Permis requis</label><select name="license"><option value="">—</option>{% for l in licenses %}<option value="{{ l.code }}">{{ l.name }}</option>{% endfor %}</select></div>
+    <div class="field" data-for="mechanic"><label>Spécialisation</label><select name="specialization"><option value="">—</option>{% for sp in specializations %}<option value="{{ sp.code }}">{{ sp.name }}</option>{% endfor %}</select></div></div>
+  <div class="grid g2"><div class="field"><label>Ville</label><input name="city" maxlength="80" value="{{ current_user.profile.city if current_user.profile }}"></div>
+    <div class="field"><label>Région</label><input name="region" maxlength="80" value="{{ current_user.profile.region if current_user.profile }}"></div></div>
+  <input type="hidden" name="lat" data-geo="lat"><input type="hidden" name="lng" data-geo="lng">
+  <button type="button" class="btn btn-sm btn-outline" data-geolocate style="justify-self:start"><i class="fa-solid fa-location-crosshairs"></i> Utiliser ma position</button>
+  <div class="grid g2" data-for="vehicle_rent driver mechanic"><div class="field"><label>Début</label><input type="datetime-local" name="start_at"></div><div class="field"><label>Fin</label><input type="datetime-local" name="end_at"></div></div>
+  <div class="grid g2"><div class="field"><label>Budget min (FCFA)</label><input name="budget_min" inputmode="numeric"></div><div class="field"><label>Budget max (FCFA)</label><input name="budget_max" inputmode="numeric"></div></div>
+  <button class="btn btn-lg">Publier la demande</button>
+</form>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import page_head, badge, empty %}
+{% block title %}Pièces détachées{% endblock %}
+{% block main %}
+{% call page_head('Pièces détachées', ('Produits publiés : ' ~ usage.quota_used ~ ' / ' ~ (usage.quota_max if usage.quota_max is not none else '∞')) if usage else '') %}<a class="btn btn-sm" href="{{ url_for('pro.part_edit') }}"><i class="fa-solid fa-plus"></i> Nouvelle pièce</a>{% endcall %}
+<div class="chips" style="margin-bottom:1rem"><a class="chip {{ 'active' if not status }}" href="{{ url_for('pro.part_list') }}">Toutes</a>{% for k, v in STATUS.items() %}<a class="chip {{ 'active' if status == k }}" href="{{ url_for('pro.part_list', statut=k) }}">{{ v }}</a>{% endfor %}</div>
+{% if rows %}<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th></th><th>Pièce</th><th>Prix</th><th>Stock total</th><th>Statut</th><th>Vues</th><th></th></tr></thead><tbody>
+{% for p in rows %}<tr><td style="width:64px">{% if p.images %}<img class="mini" src="{{ p.images | thumb }}" alt="">{% endif %}</td>
+  <td><strong>{{ p.name }}</strong><div class="small muted">{{ p.brand }}{% if p.manufacturer_reference %} · Réf. {{ p.manufacturer_reference }}{% endif %}</div></td>
+  <td>{{ p.price | fcfa }}</td><td>{{ total(p) }}</td><td>{{ badge(p.status) }}</td><td>{{ p.views }}</td>
+  <td class="right"><a class="btn btn-sm btn-outline" href="{{ url_for('pro.part_edit', part_id=p.id) }}">Gérer</a></td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}{{ empty('fa-gears', 'Aucune pièce. Fiche, compatibilités et photos sur une seule page ; le stock se gère ensuite par boutique.', url_for('pro.part_edit'), 'Ajouter une pièce') }}{% endif %}
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import csrf, badge, contact_form, report_form, favorite_button, stars %}
+{% block title %}{{ pub.first_name }} {{ (pub.last_name or '')[:1] }}.{% endblock %}
+{% block content %}
+<div class="container" style="padding:1.5rem 0 3rem">
+  <div class="detail-layout">
+    <div>
+      <div class="card card-body">
+        <div class="row" style="gap:1.2rem;align-items:flex-start">
+          <span class="avatar xl">{% if pub.photo_key %}<img src="{{ url_for('public.media', key=pub.photo_key) }}" alt="">{% else %}{{ ((pub.first_name or '') ~ ' ' ~ (pub.last_name or '')) | initials }}{% endif %}</span>
+          <div class="grow">
+            <h1 style="margin:0">{{ pub.first_name }} {{ pub.last_name }}</h1>
+            <div class="muted">{{ ACCOUNT_ROLES[u.role] }}{% if pub.business_name %} · {{ pub.business_name }}{% endif %} · {{ location.label }}</div>
+            <p style="margin:.4rem 0">{{ pub.headline }}</p>
+            <div class="row" style="gap:.4rem;flex-wrap:wrap">{{ badge(p.availability_status) }}{% for b in badges %}<span class="badge green"><i class="fa-solid fa-circle-check"></i> {{ b }}</span>{% endfor %}
+              {% if rating.count %}<span class="small">{{ stars(rating.avg) }} {{ rating.avg }} ({{ rating.count }})</span>{% endif %}</div>
+          </div>
+        </div>
+        {% if pub.summary %}<h3 style="margin-top:1rem">Résumé</h3><p>{{ pub.summary | nl2br }}</p>{% endif %}
+        <dl class="kv">
+          <dt>Expérience</dt><dd>{{ pub.years_experience or 0 }} an(s)</dd>
+          {% if pub.license_categories %}<dt>Permis</dt><dd>{{ pub.license_categories | join(', ') }}</dd>{% endif %}
+          {% if pub.specializations %}<dt>Spécialisations</dt><dd>{% for sp in pub.specializations %}{{ specializations.get(sp, sp) }}{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
+          {% if pub.vehicle_types %}<dt>Véhicules</dt><dd>{{ pub.vehicle_types | join(', ') }}</dd>{% endif %}
+          {% if pub.skills %}<dt>Compétences</dt><dd>{{ pub.skills | join(', ') }}</dd>{% endif %}
+          {% if pub.languages %}<dt>Langues</dt><dd>{{ pub.languages | join(', ') }}</dd>{% endif %}
+          {% if p.service_radius_km %}<dt>Zone d'intervention</dt><dd>{{ p.service_radius_km }} km autour de {{ pub.city }}</dd>{% endif %}
+        </dl>
+        {% if pub.knowledge %}<h3>Connaissances automobiles</h3><p>{{ pub.knowledge | nl2br }}</p>{% endif %}
+      </div>
+      {% if pub.experiences %}<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Expériences</h3></div><ul class="timeline" style="padding:0 1rem">
+        {% for e in pub.experiences %}<li><div><strong>{{ e.position }}</strong> — {{ e.employer }}<div class="small muted">{{ e.start[:7] }} → {{ e.end[:7] if e.end else 'aujourd\'hui' }}</div><div class="small">{{ e.description }}</div></div></li>{% endfor %}</ul></div>{% endif %}
+      {% if pub.trainings %}<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Formations</h3></div><ul class="timeline" style="padding:0 1rem">
+        {% for t in pub.trainings %}<li><div><strong>{{ t.title }}</strong>{% if t.level %} <span class="badge gray">{{ t.level }}</span>{% endif %}<div class="small muted">{{ t.start[:7] }} → {{ t.end[:7] if t.end else 'en cours' }}</div><div class="small">{{ t.description }}</div></div></li>{% endfor %}</ul></div>{% endif %}
+      {% if shops %}<div class="card card-body" style="margin-top:1rem"><h3>Boutiques</h3>{% for s in shops %}<a class="chip" href="{{ url_for('public.shop', slug=s.slug) }}">{{ s.name }} · {{ s.city }}</a> {% endfor %}</div>{% endif %}
+      <div class="card" style="margin-top:1rem"><div class="card-head"><h3>Évaluations</h3></div><div class="card-body">
+        {% if rating.count %}<div class="grid g2"><dl class="kv">{% for code, label in criteria.items() %}<dt>{{ label }}</dt><dd>{{ rating.criteria.get(code, '—') }} / 5</dd>{% endfor %}</dl>
+          <dl class="kv">{% for n, c in rating.distribution.items() %}<dt>{{ n }} ★</dt><dd>{{ c }}</dd>{% endfor %}</dl></div>
+          {% for r in rating.reviews[:15] %}<div style="border-top:1px solid var(--line-2);padding:.6rem 0"><strong>{{ r.rating }}/5</strong> <span class="small muted">{{ r.created_at | dt('%d/%m/%Y') }} · {{ {'booking': 'Réservation', 'quotation': 'Devis accepté', 'request': 'Demande'}[r.context_type] }} · avis vérifié</span><div class="small">{{ r.comment }}</div></div>{% endfor %}
+        {% else %}<p class="muted small">Aucune évaluation pour le moment.</p>{% endif %}</div></div>
+    </div>
+    <aside class="stack">
+      {% if calendar %}<div class="card card-body"><h3>Disponibilités</h3><div class="cal">{% for d, taken in calendar %}<span class="{{ 'taken' if taken else 'free' }}" title="{{ d.strftime('%d/%m') }}">{{ d.day }}</span>{% endfor %}</div>
+        {% if current_user and current_user.state == 'active' and current_user.id != u.id %}
+        <form class="form" method="post" action="{{ url_for('public.book', resource_type='user', resource_id=u.id) }}" style="margin-top:.8rem">{{ csrf() }}<input type="hidden" name="idem" data-idempotency>
+          <div class="field"><label>Début</label><input type="datetime-local" name="start_at" required></div>
+          <div class="field"><label>Fin</label><input type="datetime-local" name="end_at" required></div>
+          <div class="field"><label>Montant proposé (FCFA, facultatif)</label><input name="amount" inputmode="numeric"></div>
+          <div class="field"><label>Besoin</label><textarea name="message" rows="2" maxlength="2000" required></textarea></div>
+          <button class="btn btn-block">Demander une réservation</button></form>{% endif %}</div>{% endif %}
+      <div class="card card-body"><h3>Contacter</h3>{{ contact_form('profile', u.id) }}
+        {% if current_user and p.show_phone and u.phone %}<a class="btn btn-sm btn-outline btn-block" style="margin-top:.4rem" href="tel:{{ u.phone }}"><i class="fa-solid fa-phone"></i> {{ u.phone }}</a>{% endif %}
+        {% if current_user %}<div style="margin-top:.6rem">{{ favorite_button('profile', u.id, favorite) }}</div>{% endif %}
+        {{ report_form('profile', u.id, report_reasons) }}</div>
+    </aside>
+  </div>
+</div>
+{% endblock %}

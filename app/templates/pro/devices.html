@@ -1,0 +1,21 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf, page_head, badge %}
+{% block title %}Appareils hors ligne{% endblock %}
+{% block main %}
+{% call page_head('Gestion locale et hors ligne', 'Caisse, stock et disponibilités sur un appareil qui synchronise dès que la connexion revient') %}{% endcall %}
+{% if token %}<div class="notice"><strong>Jeton de l'appareil — copiez-le maintenant, il ne sera plus affiché :</strong><div class="mono" style="word-break:break-all;user-select:all">{{ token }}</div>
+  <div class="small">Configuration de l'application locale : URL <span class="mono">{{ api_base }}/api/v1/local</span>, en-tête <span class="mono">Authorization: Bearer &lt;jeton&gt;</span>.</div></div>{% endif %}
+<div class="grid g2" style="align-items:start">
+  <div class="card card-body"><h3>Enregistrer un appareil</h3>
+    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="register">
+      <div class="field"><label>Nom</label><input name="name" required maxlength="80" placeholder="Tablette comptoir"></div>
+      {% if my_shops %}<div class="field"><label>Boutique (facultatif)</label><select name="shop_id"><option value="">Toutes mes boutiques</option>{% for s in my_shops %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>{% endif %}
+      <button class="btn btn-sm">Créer le jeton</button></form>
+    <h3 style="margin-top:1rem">Opérations synchronisables</h3><ul class="small">{% for k in operations %}<li class="mono">{{ k }}</li>{% endfor %}</ul>
+    <p class="small muted">Chaque opération porte une clé unique : un envoi répété n'est jamais appliqué deux fois. Les conflits (stock insuffisant, statut changé entre-temps) sont renvoyés à l'appareil.</p></div>
+  <div class="card"><div class="card-head"><h3>Appareils</h3></div><div class="table-wrap"><table class="table"><tbody>
+    {% for d in devices %}<tr><td><strong>{{ d.name }}</strong><div class="small muted">créé le {{ d.created_at | dt('%d/%m/%Y') }} · dernière synchro {{ d.last_sync_at | dt }}</div></td><td>{{ badge(d.status) }}</td>
+      <td class="right">{% if d.status == 'active' %}<form method="post" data-confirm="Révoquer cet appareil ?">{{ csrf() }}<input type="hidden" name="action" value="revoke"><input type="hidden" name="device_id" value="{{ d.id }}"><button class="btn btn-sm btn-ghost">Révoquer</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td class="muted">Aucun appareil.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}
