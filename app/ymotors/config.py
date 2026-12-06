@@ -38,6 +38,9 @@ class Config:
         self.PUBLIC_BASE_URL = (os.getenv("PUBLIC_BASE_URL") or "").rstrip("/")
         self.TIMEZONE = os.getenv("APP_TIMEZONE", "Africa/Dakar")
         self.REDIS_URL = os.getenv("REDIS_URL", "")
+        # readme_cons §24 : versions minimales des clients ; §33 : langues proposées.
+        self.MIN_CLIENT_VERSIONS = os.getenv("MIN_CLIENT_VERSIONS", "")
+        self.LANGUAGES = os.getenv("LANGUAGES", "fr,en")
 
         self.MAIL_SERVER = os.getenv("MAIL_SERVER", "")
         self.MAIL_PORT = int(os.getenv("MAIL_PORT", "587") or 587)

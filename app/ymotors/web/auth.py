@@ -1,6 +1,7 @@
 """Compte : inscription par rôle (§6.2), vérification d'email, connexion, profil, sécurité, notifications,
 données personnelles, vérifications, jetons d'API et rémunération GPU."""
-from flask import (Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for)
+from flask import (Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, session,
+                   url_for)
 
 from ..services import access, identity, profiles, referentials
 from ..utils import DomainError
@@ -203,6 +204,10 @@ def security():
         elif action == "revoke":
             identity.revoke_session(g.user, request.form.get("session_id"))
             flash("Appareil déconnecté.", "success")
+        elif action == "regional":
+            identity.set_regional(g.user, request.form.get("language"), request.form.get("timezone"),
+                                  current_app.config.get("LANGUAGES"))
+            flash("Préférences enregistrées.", "success")
         elif action == "token":
             _, raw = identity.issue_api_token(g.user, request.form.get("name"))
             # Affiché une seule fois dans la réponse (jamais dans un flash : il transiterait par le cookie).
@@ -290,3 +295,12 @@ def gpu():
     return render_template("auth/gpu.html", balance=gpu_svc.balance(g.user.id), allocations=gpu_svc.allocations(g.user),
                            entries=gpu_svc.entries(g.user.id), withdrawals=gpu_svc.withdrawals(g.user),
                            kinds=gpu_svc.KINDS)
+
+
+@bp.context_processor
+def _regional_choices():
+    """Langues et fuseaux proposés sur la page Sécurité (readme_cons §33)."""
+    from ..socle import regional
+    return {"languages": {c: regional.LANGUAGE_NAMES.get(c, c) for c in
+                          regional.available(current_app.config.get("LANGUAGES"))},
+            "timezones": identity.TIMEZONES}

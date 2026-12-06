@@ -285,7 +285,14 @@ def team():
     if request.method == "POST":
         f = request.form
         if f.get("action") == "invite":
-            identity.invite_staff(g.user, f.get("email"), f.get("role"), "global", None, base_url())
+            expires = None
+            if f.get("expires_on"):
+                from datetime import datetime
+                try:
+                    expires = datetime.strptime(f["expires_on"], "%Y-%m-%d")
+                except ValueError:
+                    raise DomainError("Date d'expiration invalide.")
+            identity.invite_staff(g.user, f.get("email"), f.get("role"), "global", None, base_url(), expires)
             flash("Rôle attribué.", "success")
         elif f.get("action") == "revoke":
             identity.revoke_role(g.user, f.get("assignment_id"))
@@ -324,16 +331,30 @@ def audit_log():
                                                           .limit(300)).all())
 
 
-@bp.route("/observabilite")
+@bp.route("/observabilite", methods=["GET", "POST"])
 def observability():
     need("admin", "support")
+    from ..services import platform
+    if request.method == "POST":
+        if not access.has_role(g.user, "admin"):
+            abort(403)
+        platform.request_action(g.user, request.form.get("action", ""), request.form.get("name", ""))
+        flash("Demande transmise au worker de sauvegarde.", "success")
+        return redirect(url_for("admin.observability"))
     since = utcnow() - timedelta(hours=24)
     api = Session.execute(select(ApiRequestLog.status_code, func.count(), func.avg(ApiRequestLog.duration_ms))
                           .where(ApiRequestLog.created_at >= since).group_by(ApiRequestLog.status_code)).all()
     vstats = Session.execute(select(ValidationRequest.status, func.count()).group_by(ValidationRequest.status)).all()
-    return render("admin/observability.html", api=api, validation_stats=vstats,
+    return render("admin/observability.html", backups=platform.overview(), can_run_backups=access.has_role(g.user, "admin"), acc_backups=_safe_backups() if access.has_role(g.user, "admin") else None, api=api, validation_stats=vstats,
                   jobs=Session.scalars(select(JobRun).order_by(JobRun.started_at.desc()).limit(20)).all(),
                   outbox=Session.scalar(select(func.count()).select_from(OutboxEvent)) or 0,
                   last_events=Session.scalars(select(OutboxEvent).order_by(OutboxEvent.seq.desc()).limit(30)).all(),
                   accounting=accounting_client.call("status", {}, g.user) if access.has_role(g.user, "admin")
                   else None)
+
+
+def _safe_backups():
+    try:
+        return accounting_client.call("backups", {}, g.user)
+    except Exception:
+        return None

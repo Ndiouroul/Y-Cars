@@ -1,0 +1,43 @@
+# Règles d'alerte communes Cons (readme_cons §27) — générées par socle/apply_monitoring.sh pour le préfixe ymotors.
+groups:
+  - name: ymotors-socle
+    rules:
+      - alert: ServiceIndisponible
+        expr: up{job="ymotors"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "ymotors : API indisponible"}
+      - alert: ErreursRepetees
+        expr: sum(rate(ymotors_http_server_errors_total[10m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "ymotors : erreurs 5xx répétées"}
+      - alert: TempsDeReponseEleve
+        expr: histogram_quantile(0.95, sum by (le) (rate(ymotors_http_request_duration_seconds_bucket[10m]))) > 2.5
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "ymotors : 95e centile du temps de réponse > 2,5 s"}
+      - alert: StockagePresquePlein
+        expr: ymotors_disk_bytes{kind="free"} / ignoring(kind) ymotors_disk_bytes{kind="total"} < 0.10
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "ymotors : moins de 10 % d'espace libre sur {{ $labels.volume }}"}
+      - alert: MemoireSaturee
+        expr: ymotors_host_memory_bytes{kind="available"} / ignoring(kind) ymotors_host_memory_bytes{kind="total"} < 0.05
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "ymotors : mémoire presque saturée"}
+      - alert: SauvegardeEnRetard
+        expr: time() - ymotors_backup_last_success_timestamp_seconds{kind="sql"} > 30 * 3600
+        for: 30m
+        labels: {severity: critical}
+        annotations: {summary: "ymotors : aucune sauvegarde réussie depuis 30 h"}
+      - alert: SauvegardeEnEchec
+        expr: ymotors_backup_last_run_failed == 1
+        labels: {severity: critical}
+        annotations: {summary: "ymotors : dernière opération {{ $labels.operation }} en échec"}
+      - alert: TestDeRestaurationEnRetard
+        expr: time() - ymotors_backup_last_success_timestamp_seconds{kind="restore_test"} > 8 * 86400
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "ymotors : aucun test de restauration réussi depuis 8 jours"}

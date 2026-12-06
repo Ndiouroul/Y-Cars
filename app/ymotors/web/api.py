@@ -1176,4 +1176,5 @@ def metrics():
     lines.append(f"ymotors_profiles_total {Session.scalar(select(func.count()).select_from(Profile)) or 0}")
     lines.append(f"ymotors_plans_total {Session.scalar(select(func.count()).select_from(Plan)) or 0}")
     lines.append(f"ymotors_conversations_total {Session.scalar(select(func.count()).select_from(Conversation)) or 0}")
-    return Response("\n".join(lines) + "\n", mimetype="text/plain; version=0.0.4")
+    from ..services import platform
+    return Response(platform.metrics(lines), mimetype="text/plain; version=0.0.4")

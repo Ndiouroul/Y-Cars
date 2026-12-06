@@ -8,7 +8,7 @@ Deux familles indépendantes :
 Propriété : un professionnel n'agit que sur ses propres boutiques, annonces et profil. Une ressource
 étrangère répond « introuvable » (404) plutôt que « interdit », pour ne pas révéler son existence.
 """
-from ..utils import DomainError, Forbidden, NotFound
+from ..utils import DomainError, Forbidden, NotFound, utcnow
 
 PRO_ROLES = {"dealer": "Concessionnaire", "parts_seller": "Vendeur de pièces détachées",
              "driver": "Chauffeur", "mechanic": "Mécanicien"}
@@ -47,7 +47,8 @@ REQUEST_AUDIENCE = {"vehicle_rent": "dealer", "vehicle_buy": "dealer", "part": "
 def active_roles(user):
     if not user:
         return []
-    return [r for r in user.roles if r.active]
+    now = utcnow()
+    return [r for r in user.roles if r.active and (r.expires_at is None or r.expires_at > now)]
 
 
 def role_names(user):

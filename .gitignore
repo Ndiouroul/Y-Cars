@@ -25,3 +25,4 @@ node_modules/.cache/
 monitoring/token
 storage/
 seaweedfs-s3.local.json
+.backup.env

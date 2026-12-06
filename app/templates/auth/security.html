@@ -31,4 +31,12 @@
       <div class="field"><label>Mot de passe</label><input type="password" name="password" required autocomplete="current-password"></div>
       <button class="btn btn-danger btn-sm">Supprimer mon compte</button></form></div></div>
 </div>
+<div class="grid g2" style="margin-top:1rem">
+  <div class="card"><div class="card-head"><h3>Langue et fuseau horaire</h3></div><div class="card-body">
+    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="regional">
+      <div class="field"><label>Langue</label><select name="language">{% for code, name in languages.items() %}<option value="{{ code }}" {{ 'selected' if g.user.language == code }}>{{ name }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Fuseau horaire</label><select name="timezone">{% for tz in timezones %}<option value="{{ tz }}" {{ 'selected' if g.user.timezone == tz }}>{{ tz }}</option>{% endfor %}</select></div>
+      <p class="small muted">Les dates sont enregistrées en UTC et affichées dans votre fuseau ; les e-mails sont envoyés dans votre langue lorsqu'une traduction existe.</p>
+      <button class="btn">Enregistrer</button></form></div></div>
+</div>
 {% endblock %}
