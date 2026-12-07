@@ -4,11 +4,10 @@
 {% block main %}
 {% call page_head('Forfait ' ~ usage.plan.name, 'Depuis le ' ~ (usage.subscription.start_date | dt('%d/%m/%Y'))) %}{% endcall %}
 {% if usage.overdue %}<div class="notice danger">Frais en retard : les nouvelles publications sont bloquées jusqu'au règlement.</div>{% endif %}
-<div class="grid g4">
+<div class="grid g3">
   {{ stat('Boutiques', usage.shops_used ~ ' / ' ~ (usage.shop_limit if usage.shop_limit is not none else '∞'), 'fa-store') }}
   {{ stat('Publications', usage.quota_used ~ ' / ' ~ (usage.quota_max if usage.quota_max is not none else '∞'), 'fa-bullhorn') }}
   {{ stat('Frais dus', usage.due | fcfa, 'fa-file-invoice') }}
-  {{ stat('Solde GPU', gpu_balance | fcfa, 'fa-microchip', 'utilisable pour régler les frais') }}
 </div>
 <h3 style="margin-top:1.5rem">Changer de forfait</h3>
 <div class="plan-grid">{% for p in plans %}

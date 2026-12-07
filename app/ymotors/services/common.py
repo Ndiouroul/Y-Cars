@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ..db import Session, lock_row
 from ..models import AuditLog, Counter, JobRun, Notification, OutboxEvent, User
-from ..utils import utcnow
+from ..utils import DomainError, utcnow
 
 log = logging.getLogger("ymotors")
 SECRET_FIELDS = {"password", "password_hash", "token", "token_hash", "secret", "secret_hash", "code", "pickup_code",
@@ -116,3 +116,14 @@ def claim_job(job, key):
 def finish_job(run, **details):
     if run:
         run.status, run.finished_at, run.details = "done", utcnow(), details
+
+
+def apply_territory(obj, form):
+    """Région → département → commune (référentiel national partagé avec Y-Transit, socle/senegal.py).
+
+    Renseigne region, department, city (= nom de la commune) et commune_code ; aucune coordonnée saisie."""
+    from ..socle import senegal
+    found = senegal.resolve(form.get("region"), form.get("department"), form.get("commune_code"))
+    if not found:
+        raise DomainError("Choisissez la région, le département et la commune.")
+    obj.region, obj.department, obj.city, obj.commune_code = found

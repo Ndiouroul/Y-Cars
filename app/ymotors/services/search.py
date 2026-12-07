@@ -34,6 +34,11 @@ def _esc(value):
     return str(value).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _place(obj):
+    """Localité complète d'une boutique : commune, département et région."""
+    return " ".join(x for x in (obj.city, getattr(obj, "department", ""), obj.region) if x)
+
+
 def haversine(lat1, lng1, lat2, lng2):
     if None in (lat1, lng1, lat2, lng2):
         return None
@@ -267,7 +272,7 @@ def _vehicles(domain, crit, cfg):
         shops = [l.shop for l in v.shop_links if l.shop.status == "active"]
         if not shops:
             continue
-        if crit.get("city") and not any(norm(crit["city"]) in norm(s.city) for s in shops):
+        if crit.get("city") and not any(norm(crit["city"]) in norm(_place(s)) for s in shops):
             continue
         if crit.get("region") and not any(norm(crit["region"]) == norm(s.region) for s in shops):
             continue
@@ -332,7 +337,7 @@ def _parts(domain, crit, cfg):
         links = [l for l in p.shop_links if l.shop.status == "active"]
         if not links:
             continue
-        if crit.get("city") and not any(norm(crit["city"]) in norm(l.shop.city) for l in links):
+        if crit.get("city") and not any(norm(crit["city"]) in norm(_place(l.shop)) for l in links):
             continue
         if crit.get("verified_only") and not any(l.shop.verified_at for l in links):
             continue
@@ -368,7 +373,9 @@ def _people(domain, crit, cfg):
     if crit.get("available_only"):
         q = q.where(Profile.availability_status.in_(("available", "seeking")))
     if crit.get("city"):
-        q = q.where(Profile.city.ilike(f"%{_esc(crit['city'])}%", escape="\\"))
+        like = f"%{_esc(crit['city'])}%"  # localité : commune, département ou région (référentiel national)
+        q = q.where(or_(Profile.city.ilike(like, escape="\\"), Profile.department.ilike(like, escape="\\"),
+                        Profile.region.ilike(like, escape="\\")))
     if crit.get("region"):
         q = q.where(Profile.region.ilike(_esc(crit["region"]), escape="\\"))
     if crit.get("min_experience"):

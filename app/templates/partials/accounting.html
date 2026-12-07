@@ -8,11 +8,10 @@
 </form>
 {% endmacro %}
 {% macro overview(data, platform=False) %}
-<div class="grid g4">
+<div class="grid {{ 'g3' if platform else 'g4' }}">
   {% if platform %}
   {{ stat('Produits', data.revenue | fcfa, 'fa-arrow-trend-up', 'Frais de publication ' ~ (data.publication_revenue | fcfa)) }}
   {{ stat('Frais annulés', data.waived | fcfa, 'fa-ban') }}
-  {{ stat('Rémunérations GPU', data.gpu_rewards | fcfa, 'fa-microchip') }}
   {% else %}
   {{ stat('Produits', data.revenue | fcfa, 'fa-arrow-trend-up', 'Véhicules ' ~ (data.vehicle_sales | fcfa) ~ ' · Pièces ' ~ (data.part_sales | fcfa) ~ ' · Prestations ' ~ (data.services | fcfa)) }}
   {{ stat('Achats', data.direct_costs | fcfa, 'fa-cart-flatbed', 'Marchandises ' ~ (data.purchases | fcfa)) }}
@@ -27,9 +26,8 @@
   <div class="card"><div class="card-head"><h3>Créances</h3></div><div class="card-body"><dl class="kv">
     {% if platform %}<dt>Frais de publication à recevoir</dt><dd class="right">{{ data.publication_receivable | fcfa }}</dd>
     {% else %}<dt>Clients</dt><dd class="right">{{ data.customer_balance | fcfa }}</dd>{% endif %}</dl></div></div>
-  <div class="card"><div class="card-head"><h3>Dettes</h3></div><div class="card-body"><dl class="kv">
-    {% if platform %}<dt>Rémunérations GPU dues</dt><dd class="right">{{ data.gpu_wallets | fcfa }}</dd>
-    {% else %}<dt>Fournisseurs</dt><dd class="right">{{ data.supplier_balance | fcfa }}</dd>{% endif %}</dl></div></div>
+  {% if not platform %}<div class="card"><div class="card-head"><h3>Dettes</h3></div><div class="card-body"><dl class="kv">
+    <dt>Fournisseurs</dt><dd class="right">{{ data.supplier_balance | fcfa }}</dd></dl></div></div>{% endif %}
 </div>
 {% set mx = (data.days | map(attribute=1) | map('float') | max) if data.days else 0 %}
 <div class="card card-body" style="margin-top:1rem"><h3>Produits par jour</h3>

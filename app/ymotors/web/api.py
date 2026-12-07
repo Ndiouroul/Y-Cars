@@ -15,9 +15,9 @@ from flask import Blueprint, Response, current_app, g, jsonify, request
 from sqlalchemy import func, select
 
 from ..db import Session
-from ..models import (ApiRequestLog, Conversation, GpuAllocation, Notification, OutboxEvent, Part, Plan, Profile,
+from ..models import (ApiRequestLog, Conversation, Notification, OutboxEvent, Part, Plan, Profile,
                       Report, Shop, Subscription, User, ValidationRequest, Vehicle)
-from ..services import (access, assistant, bookings, gpu, identity, local, messaging, parts, payments, profiles,
+from ..services import (access, assistant, bookings, identity, local, messaging, parts, payments, profiles,
                         referentials, search, shops, stats, subscriptions, trust, validation, vehicles)
 from ..services import requests as service_requests
 from ..utils import DomainError, Forbidden, NotFound, utcnow
@@ -1114,22 +1114,6 @@ def payment_webhook(provider):
         raise DomainError("Notification trop volumineuse.")
     pay = payments.provider_webhook(provider, raw, request.headers.get("X-Signature"))
     return envelope({"reference": pay.reference, "status": pay.status}, "received")
-
-
-# ------------------------------------------------------------------ Workshop Cloud : rémunération GPU
-@bp.route("/gpu/contributions", methods=["POST"])
-def gpu_contribution():
-    _service()
-    data = _body()
-    alloc = Session.get(GpuAllocation, str(data.get("allocation_id") or ""))
-    if not alloc or alloc.status == "revoked":
-        raise NotFound("Allocation inconnue ou révoquée.")
-    details = {"allocation_id": alloc.id, "gpu_seconds": str(data.get("gpu_seconds") or "")[:20],
-               "task": str(data.get("task") or "")[:40]}
-    entry, created = gpu.credit_contribution(str(data.get("reference") or ""), alloc.user_id, data.get("amount"),
-                                             details)
-    return envelope({"entry_id": entry.id, "duplicate": not created}, "credited" if created else "duplicate",
-                    status=201 if created else 200)
 
 
 # ------------------------------------------------------------------ gestion locale

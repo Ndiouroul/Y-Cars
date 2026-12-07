@@ -51,6 +51,8 @@ def tick():
         pass
     from . import platform
     _step(report, "backups", platform.scheduled)
+    from . import graph
+    _step(report, "graph", graph.sync)
     day = utcnow().date()
     run = claim_job("daily", f"daily:{day.isoformat()}")
     Session.commit()

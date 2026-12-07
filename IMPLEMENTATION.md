@@ -15,12 +15,12 @@ docker compose -p y-cars stop interface    # l'ancienne interface occupe le port
 docker compose up -d --build               # projet compose « y-motors », distinct de l'ancien « y-cars »
 # application : http://127.0.0.1:${APP_PORT:-5001}  (à placer derrière un reverse proxy HTTPS)
 docker compose --profile events up -d      # facultatif : Redpanda (+ YM_KAFKA_BROKERS=redpanda:9092)
-docker compose --profile s3 up -d          # facultatif : SeaweedFS (STORAGE_BACKEND=s3, seaweedfs-s3.local.json)
+# SeaweedFS et ArangoDB sont toujours actifs (pile de données Cons, readme_cons §35).
 docker compose --profile monitoring up -d  # facultatif : Prometheus (fichier monitoring/token)
 ```
 
 Données de démonstration (hors production) : `SEED_DEMO=true` au premier démarrage, ou
-`docker compose run --rm web flask --app wsgi:app ymotors seed`. Comptes `demo_concession`, `demo_pieces`,
+`docker compose run --rm ymotors-web flask --app wsgi:app ymotors seed`. Comptes `demo_concession`, `demo_pieces`,
 `demo_chauffeur`, `demo_mecanicien`, `demo_client` (mot de passe : `SEED_DEMO_PASSWORD` du `.env`).
 
 Services : `bootstrap` (schémas, paramètres versionnés, référentiels, compte de direction, rôle

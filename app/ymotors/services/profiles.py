@@ -18,13 +18,13 @@ from ..db import Session
 from ..models import (Booking, Experience, Favorite, Message, Part, Profile, Review, Shop, Training, User, Vehicle)
 from ..utils import DomainError, NotFound, clean_phone, utcnow
 from . import access, validation
-from .common import audit, emit
+from .common import apply_territory, audit, emit
 
 AVAILABILITY = {"available": "Disponible", "busy": "Occupé", "unavailable": "Indisponible",
                 "seeking": "En recherche de missions"}
 VISIBILITY = {"city": "Ville uniquement", "district": "Quartier", "exact": "Position exacte"}
-REQUIRED = {"first_name": "Prénom", "last_name": "Nom", "address": "Adresse complète", "city": "Ville",
-            "region": "Région ou département", "country": "Pays", "phone": "Téléphone"}
+REQUIRED = {"first_name": "Prénom", "last_name": "Nom", "address": "Adresse complète", "city": "Commune",
+            "region": "Région", "country": "Pays", "phone": "Téléphone"}
 
 
 def get(user):
@@ -99,7 +99,9 @@ def update(user, form, files=None):
         phone = clean_phone(form.get("phone"), required=False) if form.get("phone") else ""
         if phone != user.phone:
             user.phone, user.phone_verified_at = phone, None
-    for f in ("address", "district", "city", "department", "region", "country", "business_name", "headline"):
+    if form.get("commune_code") is not None:  # localisation par le référentiel national
+        apply_territory(p, form)
+    for f in ("address", "district", "country", "business_name", "headline"):
         if form.get(f) is not None:
             setattr(p, f, (form.get(f) or "").strip()[:255 if f == "address" else 160])
     for f in ("summary", "knowledge", "extra_info"):

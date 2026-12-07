@@ -325,11 +325,9 @@ def plan():
             flash("Paiement annulé.", "success")
         return _back("pro.plan")
     usage = subscriptions.usage(g.user)
-    from ..services import gpu
     return render_template("pro/plan.html", usage=usage, plans=referentials.plans(subscriptions.plan_type(g.user)),
                            charges=subscriptions.charges(g.user), payments_list=payments.of_user(g.user),
-                           history=subscriptions.history(g.user), METHODS=payments.METHODS,
-                           gpu_balance=gpu.balance(g.user.id))
+                           history=subscriptions.history(g.user), METHODS=payments.METHODS)
 
 
 # ------------------------------------------------------------------ comptabilité et gestion (readme_cons §5.1)

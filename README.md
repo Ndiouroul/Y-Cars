@@ -3508,3 +3508,72 @@ Cette architecture doit permettre à Y-Motors de fonctionner de manière autonom
 ---
 
 **FIN DU CAHIER DES CHARGES Y-MOTORS — VERSION 1.0**
+
+# Annexe — Pile de données et préparation de la version 2
+
+*Ajoutée le 2026-12-06. Décision du propriétaire. Règles communes : `readme_cons.md` §35.*
+
+## Trois systèmes de données, propres à Y-Motors
+
+La pile Docker de Y-Motors a **ses propres** instances. Aucune base n'est partagée avec un autre projet.
+
+- **PostgreSQL** : la source de vérité, avec une base séparée pour la comptabilité. Toute écriture métier commence ici.
+- **SeaweedFS**, bucket `ymotors-files` : tous les fichiers (photos des véhicules, des pièces et des boutiques, documents de vérification, fichiers des conversations). Ce stockage est toujours actif (`YM_STORAGE_BACKEND=s3` par défaut). Les fichiers sont servis par l'application après contrôle d'accès. Y-GPU les lit par un lien signé qui expire après 15 minutes (`/media/t`). À l'initialisation, les fichiers de l'ancien stockage local sont repris dans le bucket sans rien écraser.
+- **ArangoDB**, base `ymotors` : les **relations entre entités**. C'est une projection de PostgreSQL, réconciliée par le worker toutes les `GRAPH_SYNC_SECONDS` (300 s par défaut) et reconstructible à tout moment. Une panne d'ArangoDB ne bloque aucune opération.
+
+Identifiants dans `.env` (générés par `socle/integrate_datastack.py`, mode 600) : `YM_SEAWEED_ACCESS_KEY`, `YM_SEAWEED_SECRET_KEY`, `YM_ARANGO_PASSWORD`. La configuration S3 de SeaweedFS (`seaweedfs-s3.local.json`) est générée et n'est pas versionnée. Les sauvegardes chiffrées comprennent PostgreSQL, le bucket et l'export JSONL du graphe.
+
+## Graphe des relations (`services/graph.py`, graphe `ymotors`)
+
+Le graphe ne contient aucune donnée personnelle : ni e-mail, ni téléphone, ni nom de personne, ni adresse, ni coordonnées, ni montant de paiement. Le test `tests/test_graph.py` le vérifie.
+
+Sommets :
+
+| Collection | Table source | Attributs copiés |
+|---|---|---|
+| `users` | `User` | role, state |
+| `shops` | `Shop` | kind, slug, name, city, region, status |
+| `vehicles` | `Vehicle` | category, brand, model, manufacture_year, commercial_mode, status |
+| `parts` | `Part` | name, category, brand, status |
+| `service_requests` | `ServiceRequest` | number, service_type, city, status |
+| `quotations` | `Quotation` | number, status |
+| `bookings` | `Booking` | number, resource_type, status |
+| `subscriptions` | `Subscription` | status, start_date, end_date |
+
+Arêtes :
+
+| Relation | Sens | Source (clé → clé) |
+|---|---|---|
+| `owns_shop` | `users` → `shops` | `Shop` (owner_user_id → id) |
+| `owns_vehicle` | `users` → `vehicles` | `Vehicle` (owner_user_id → id) |
+| `owns_part` | `users` → `parts` | `Part` (owner_user_id → id) |
+| `vehicle_in_shop` | `vehicles` → `shops` | `VehicleShop` (vehicle_id → shop_id) |
+| `part_in_shop` | `parts` → `shops` | `PartShop` (part_id → shop_id) |
+| `requested` | `users` → `service_requests` | `ServiceRequest` (customer_id → id) |
+| `accepted_by` | `service_requests` → `users` | `ServiceRequest` (id → accepted_provider_id) |
+| `responds` | `users` → `service_requests` | `ServiceResponse` (provider_id → request_id) |
+| `quotes` | `quotations` → `service_requests` | `Quotation` (id → request_id) |
+| `quoted_by` | `quotations` → `users` | `Quotation` (id → provider_id) |
+| `books` | `users` → `bookings` | `Booking` (customer_id → id) |
+| `booked_with` | `bookings` → `users` | `Booking` (id → provider_id) |
+| `booked_at` | `bookings` → `shops` | `Booking` (id → shop_id) |
+| `reviews` | `users` → `users` | `Review` (author_id → target_user_id) |
+| `subscribed` | `users` → `subscriptions` | `Subscription` (user_id → id) |
+
+Lecture des relations : `graph.neighbors("<collection>", "<id>", depth)`.
+
+## Version 2 : architecture hexagonale
+
+La version 2 réorganisera Y-Motors en ports et adaptateurs, selon la cible commune de `readme_cons.md` §35.4 :
+- `domain/` : règles métier en Python pur ;
+- `application/` : cas d'usage ;
+- `ports/` : interfaces ;
+- `adapters/` : PostgreSQL, SeaweedFS, ArangoDB, Y-GPU, paiements, e-mail, comptabilité, web.
+
+Pour la migration :
+- le module de stockage actuel devient l'adaptateur SeaweedFS du port `FileStore` ;
+- `services/graph.py` devient la déclaration du graphe côté domaine et l'adaptateur ArangoDB du port `RelationGraph` ;
+- les modules `services/*.py` se répartissent entre `domain/` et `application/` ;
+- les tests actuels restent le filet de sécurité de la migration.
+
+La pile de données ne change pas.

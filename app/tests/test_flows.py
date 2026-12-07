@@ -78,8 +78,9 @@ def signup_and_activate(client, app, role, username, extra=None):
     ok(client.get(f"/verification/{last_link(app)}"))
     Session.expire_all()
     assert Session.get(User, user.id).state == "profile_incomplete"
-    data = {"first_name": "Mamadou", "last_name": "Kane", "phone": "+221771234567", "address": "Rue 10",
-            "city": "Dakar", "region": "Dakar", "country": "Sénégal", "district": "Médina",
+    data = {"first_name": "Mamadou", "last_name": "Kane", "phone": "+221771234567", "address": "Rue 10 x 11, Médina",
+            "region": "Dakar", "department": "Dakar", "commune_code": "DAK-MEDINA", "country": "Sénégal",
+            "district": "Médina",
             "summary": "Professionnel expérimenté.", "years_experience": "9", "headline": "Professionnel",
             "photo": (png(400, 400), "photo.png"), **(extra or {})}
     ok(client.post("/compte/profil", data=data, content_type="multipart/form-data"))
@@ -102,8 +103,9 @@ def test_dealer_full_journey(app, client):
     dealer = signup_and_activate(client, app, "dealer", "garage_kane", {"business_name": "Garage Kane"})
     # Boutique
     hours = {f"hours_{d}": "08:00-18:00" for d in range(6)}
-    ok(client.post("/pro/boutiques/nouvelle", data={"name": "Garage Kane Médina", "address": "Rue 10", "city": "Dakar",
-                                                    "region": "Dakar", "phone": "+221338000000", "lat": "14.68",
+    ok(client.post("/pro/boutiques/nouvelle", data={"name": "Garage Kane Médina", "address": "Rue 10 x 11, Médina",
+                                                    "region": "Dakar", "department": "Dakar",
+                                                    "commune_code": "DAK-MEDINA", "phone": "+221338000000", "lat": "14.68",
                                                     "lng": "-17.45", **hours}))
     shop = Session.scalar(select(Shop).where(Shop.owner_user_id == dealer.id))
     process_validations()

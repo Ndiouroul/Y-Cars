@@ -8,16 +8,21 @@ x-app-env: &app-env
   APP_ENV: ${APP_ENV:-development}
   # Clé propre à cette pile (la SECRET_KEY historique du .env reste réservée à la pile legacy).
   SECRET_KEY: ${YM_SECRET_KEY:?YM_SECRET_KEY doit etre defini dans .env}
-  POSTGRES_DSN: postgresql+psycopg://${YM_POSTGRES_USER:-ymotors}:${YM_POSTGRES_PASSWORD:?YM_POSTGRES_PASSWORD doit etre defini dans .env}@postgres:5432/${YM_POSTGRES_DB:-ymotors}
-  ACCOUNTING_URL: http://accounting:8000
+  POSTGRES_DSN: postgresql+psycopg://${YM_POSTGRES_USER:-ymotors}:${YM_POSTGRES_PASSWORD:?YM_POSTGRES_PASSWORD doit etre defini dans .env}@ymotors-postgres:5432/${YM_POSTGRES_DB:-ymotors}
+  ACCOUNTING_URL: http://ymotors-accounting:8000
   ACCOUNTING_API_TOKEN: ${ACCOUNTING_API_TOKEN:?ACCOUNTING_API_TOKEN doit etre defini dans .env}
-  REDIS_URL: redis://redis:6379/0
+  REDIS_URL: redis://ymotors-redis:6379/0
   STORAGE_PATH: /app/storage
-  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
-  SEAWEED_ENDPOINT: ${YM_SEAWEED_ENDPOINT:-http://seaweedfs:8333}
+  STORAGE_BACKEND: ${YM_STORAGE_BACKEND:-s3}
+  SEAWEED_ENDPOINT: ${YM_SEAWEED_ENDPOINT:-http://ymotors-seaweedfs:8333}
   SEAWEED_BUCKET: ${YM_SEAWEED_BUCKET:-ymotors-files}
-  SEAWEED_ACCESS_KEY: ${YM_SEAWEED_ACCESS_KEY:-}
-  SEAWEED_SECRET_KEY: ${YM_SEAWEED_SECRET_KEY:-}
+  SEAWEED_ACCESS_KEY: ${YM_SEAWEED_ACCESS_KEY:?YM_SEAWEED_ACCESS_KEY doit etre defini dans .env}
+  SEAWEED_SECRET_KEY: ${YM_SEAWEED_SECRET_KEY:?YM_SEAWEED_SECRET_KEY doit etre defini dans .env}
+  # Relations entre entités (projection de PostgreSQL, reconstruite à volonté) : ArangoDB.
+  ARANGO_URL: ${YM_ARANGO_URL:-http://ymotors-arango:8529}
+  ARANGO_DB: ${YM_ARANGO_DB:-ymotors}
+  ARANGO_USER: ${YM_ARANGO_USER:-root}
+  ARANGO_PASSWORD: ${YM_ARANGO_PASSWORD:?YM_ARANGO_PASSWORD doit etre defini dans .env}
   PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5001}
   KAFKA_BROKERS: ${YM_KAFKA_BROKERS:-}
   SEED_DEMO: ${SEED_DEMO:-false}
@@ -33,10 +38,10 @@ x-app-env: &app-env
 # Service comptable : sa propre base, et l'outbox opérationnelle en lecture seule.
 x-acc-env: &acc-env
   APP_ENV: ${APP_ENV:-development}
-  ACCOUNTING_DATABASE_URL: postgresql+psycopg://${ACC_POSTGRES_USER:-ymotors_acc}:${ACC_POSTGRES_PASSWORD:?ACC_POSTGRES_PASSWORD doit etre defini dans .env}@accounting-db:5432/${ACC_POSTGRES_DB:-ymotors_acc}
+  ACCOUNTING_DATABASE_URL: postgresql+psycopg://${ACC_POSTGRES_USER:-ymotors_acc}:${ACC_POSTGRES_PASSWORD:?ACC_POSTGRES_PASSWORD doit etre defini dans .env}@ymotors-accounting-db:5432/${ACC_POSTGRES_DB:-ymotors_acc}
   ACCOUNTING_API_TOKEN: ${ACCOUNTING_API_TOKEN:?ACCOUNTING_API_TOKEN doit etre defini dans .env}
   ACCOUNTING_SIGNING_KEY: ${ACCOUNTING_SIGNING_KEY:?ACCOUNTING_SIGNING_KEY doit etre defini dans .env}
-  OPERATIONS_READ_DSN: postgresql+psycopg://ymotors_outbox_reader:${OUTBOX_READER_PASSWORD:?OUTBOX_READER_PASSWORD doit etre defini dans .env}@postgres:5432/${YM_POSTGRES_DB:-ymotors}
+  OPERATIONS_READ_DSN: postgresql+psycopg://ymotors_outbox_reader:${OUTBOX_READER_PASSWORD:?OUTBOX_READER_PASSWORD doit etre defini dans .env}@ymotors-postgres:5432/${YM_POSTGRES_DB:-ymotors}
 
 x-hardening: &hardening
   read_only: true
@@ -46,7 +51,8 @@ x-hardening: &hardening
   restart: unless-stopped
 
 services:
-  postgres:
+  ymotors-postgres:
+    container_name: ymotors-postgres
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${YM_POSTGRES_DB:-ymotors}
@@ -62,7 +68,8 @@ services:
       timeout: 5s
       retries: 20
 
-  accounting-db:
+  ymotors-accounting-db:
+    container_name: ymotors-accounting-db
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${ACC_POSTGRES_DB:-ymotors_acc}
@@ -78,29 +85,42 @@ services:
       timeout: 5s
       retries: 20
 
-  redis:
+  ymotors-redis:
+    container_name: ymotors-redis
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     user: redis
     networks: [backend]
     <<: *hardening
 
-  # Bus d'événements (facultatif) : docker compose --profile events up, avec YM_KAFKA_BROKERS=redpanda:9092
+  # Bus d'événements (facultatif) : docker compose --profile events up, avec YM_KAFKA_BROKERS=ymotors-redpanda:9092
   # (le worker relaie l'outbox vers le sujet KAFKA_TOPIC à chaque cycle)
-  redpanda:
+  ymotors-redpanda:
+    container_name: ymotors-redpanda
     profiles: ["events"]
     image: redpandadata/redpanda:v24.2.7
     command: ["redpanda", "start", "--smp=1", "--memory=1G", "--reserve-memory=0M", "--overprovisioned",
               "--check=false", "--node-id=0", "--kafka-addr=PLAINTEXT://0.0.0.0:9092",
-              "--advertise-kafka-addr=PLAINTEXT://redpanda:9092"]
+              "--advertise-kafka-addr=PLAINTEXT://ymotors-redpanda:9092"]
     volumes: [redpanda_data:/var/lib/redpanda/data]
     networks: [backend]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
-  # Stockage objet (activer avec STORAGE_BACKEND=s3) : docker compose --profile s3 up
-  seaweedfs:
-    profiles: ["s3"]
+  # Relations entre entités : ArangoDB, toujours actif (projection de PostgreSQL, source de vérité).
+  ymotors-arango:
+    container_name: ymotors-arango
+    image: arangodb:3.12
+    environment:
+      ARANGO_ROOT_PASSWORD: ${YM_ARANGO_PASSWORD:?YM_ARANGO_PASSWORD doit etre defini dans .env}
+    volumes: [arango_data:/var/lib/arangodb3]
+    networks: [backend]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  # Fichiers (images, PDF, pièces…) : SeaweedFS, toujours actif (pile de données Cons).
+  ymotors-seaweedfs:
+    container_name: ymotors-seaweedfs
     image: chrislusf/seaweedfs:3.80
     command: ["server", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data",
               "-master.volumeSizeLimitMB=1024"]
@@ -112,7 +132,8 @@ services:
     restart: unless-stopped
 
   # Métriques (facultatif) : docker compose --profile monitoring up
-  prometheus:
+  ymotors-prometheus:
+    container_name: ymotors-prometheus
     profiles: ["monitoring"]
     image: prom/prometheus:v2.53.0
     volumes:
@@ -124,12 +145,14 @@ services:
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
-  bootstrap:
+  ymotors-bootstrap:
+    container_name: ymotors-bootstrap
     <<: *hardening
     build: {context: ., dockerfile: dockerfiles/Dockerfile.app}
     image: y-motors/app:dev
     restart: "no"
     command: ["python", "-m", "ymotors.bootstrap"]
+    volumes: [ymotors_storage:/app/storage]
     env_file: [.env]
     environment:
       <<: [*app-env, *acc-env]
@@ -137,11 +160,12 @@ services:
       BOOTSTRAP_STRICT: ${BOOTSTRAP_STRICT:-true}
     networks: [backend, accounting]
     depends_on:
-      postgres: {condition: service_healthy}
-      accounting-db: {condition: service_healthy}
-      redis: {condition: service_started}
+      ymotors-postgres: {condition: service_healthy}
+      ymotors-accounting-db: {condition: service_healthy}
+      ymotors-redis: {condition: service_started}
 
-  web:
+  ymotors-web:
+    container_name: ymotors-web
     <<: *hardening
     image: y-motors/app:dev
     env_file: [.env]
@@ -155,10 +179,11 @@ services:
       opencore:
         aliases: [y-motors]
     depends_on:
-      bootstrap: {condition: service_completed_successfully}
+      ymotors-bootstrap: {condition: service_completed_successfully}
 
   # Tâches planifiées : validations IA, réservations, devis, abonnements et frais, notifications, outbox.
-  worker:
+  ymotors-worker:
+    container_name: ymotors-worker
     <<: *hardening
     image: y-motors/app:dev
     command: ["python", "-m", "ymotors.worker"]
@@ -170,9 +195,10 @@ services:
     networks: [backend, frontend, opencore]
     healthcheck: {disable: true}
     depends_on:
-      bootstrap: {condition: service_completed_successfully}
+      ymotors-bootstrap: {condition: service_completed_successfully}
 
-  accounting:
+  ymotors-accounting:
+    container_name: ymotors-accounting
     <<: *hardening
     image: y-motors/app:dev
     command: ["gunicorn", "--workers", "2", "-b", "0.0.0.0:8000", "ymotors.accounting.app:create_app()"]
@@ -187,10 +213,11 @@ services:
       timeout: 5s
       retries: 3
     depends_on:
-      bootstrap: {condition: service_completed_successfully}
+      ymotors-bootstrap: {condition: service_completed_successfully}
     volumes: [accounting_backups:/backups:ro]
 
-  accounting-worker:
+  ymotors-accounting-worker:
+    container_name: ymotors-accounting-worker
     <<: *hardening
     image: y-motors/app:dev
     env_file: [.backup.env]
@@ -202,7 +229,7 @@ services:
     networks: [backend, accounting]
     healthcheck: {disable: true}
     depends_on:
-      bootstrap: {condition: service_completed_successfully}
+      ymotors-bootstrap: {condition: service_completed_successfully}
     volumes: [accounting_backups:/backups]
 
 networks:
@@ -218,6 +245,7 @@ networks:
     external: true
 
 volumes:
+  arango_data:
   ymotors_backups:
   accounting_backups:
   postgres_data:

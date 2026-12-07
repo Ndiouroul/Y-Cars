@@ -165,8 +165,16 @@ def activate(raw, pseudo, password, password2, phone=None):
     return user
 
 
+def user_by_pseudo(pseudo):
+    ident = (pseudo or "").strip().lower()
+    if not ident:
+        return None
+    return Session.scalar(select(User).where(func.lower(User.pseudo) == ident))
+
+
 def authenticate(identifier, password):
-    user = user_by_login(identifier)
+    """Connexion par nom d'utilisateur (pseudo) uniquement ; l'email ne sert qu'aux liens de validation."""
+    user = user_by_pseudo(identifier)
     if not user or not user.password_hash or not check_password_hash(user.password_hash, password or ""):
         raise DomainError("Identifiant ou mot de passe incorrect.")
     if user.state == "email_pending":

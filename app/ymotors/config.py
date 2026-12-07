@@ -57,7 +57,7 @@ class Config:
         self.WAVE_WEBHOOK_SECRET = os.getenv("WAVE_WEBHOOK_SECRET", "")
         self.ORANGE_MONEY_WEBHOOK_SECRET = os.getenv("ORANGE_MONEY_WEBHOOK_SECRET", "")
 
-        # Jeton de service (contributions GPU poussées par Workshop Cloud / GPUServeur, métriques internes).
+        # Jeton de service (métriques internes). La gestion des GPU relève entièrement de Y-GPU.
         self.SERVICE_TOKEN = os.getenv("YMOTORS_SERVICE_TOKEN", "")
         # Y-GPU (§31) : validation intelligente et assistant conversationnel. Aucune adresse codée en dur.
         self.YGPU_ENABLED = _bool("YGPU_ENABLED", False)

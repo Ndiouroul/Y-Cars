@@ -64,7 +64,6 @@ DEFAULTS = {
     "messaging": {"max_length": 4000, "rate_per_minute": 20},
     "assistant": {"history_messages": 12, "retention_days": 90, "max_results": 6},
     "privacy": {"default_location_visibility": "city"},
-    "gpu": {"min_withdrawal": 1000},
 }
 
 

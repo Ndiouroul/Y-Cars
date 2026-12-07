@@ -1,5 +1,6 @@
 {% extends "layouts/dashboard.html" %}
 {% from "partials/macros.html" import csrf, page_head, badge %}
+{% from "socle/territory.html" import territory_fields %}
 {% block title %}Profil{% endblock %}
 {% block main %}
 {% set u = current_user %}
@@ -17,14 +18,11 @@
     <div class="field"><label>Téléphone *</label><input name="phone" value="{{ u.phone }}" inputmode="tel" required placeholder="+221 7X XXX XX XX">
       <small class="muted">{% if u.phone_verified_at %}<span class="badge green">vérifié</span>{% else %}Jamais affiché publiquement sans votre accord.{% endif %}</small></div>
     <div class="field"><label>Adresse complète *</label><input name="address" value="{{ profile.address }}" required maxlength="255"></div>
-    <div class="grid g2"><div class="field"><label>Quartier</label><input name="district" value="{{ profile.district }}" maxlength="80"></div>
-      <div class="field"><label>Ville *</label><input name="city" value="{{ profile.city }}" required maxlength="80"></div></div>
-    <div class="grid g2"><div class="field"><label>Département</label><input name="department" value="{{ profile.department }}" maxlength="80"></div>
-      <div class="field"><label>Région *</label><input name="region" value="{{ profile.region }}" required maxlength="80"></div></div>
+    {{ territory_fields(senegal_options, profile.region, profile.department, profile.commune_code) }}
+    <div class="field"><label>Quartier</label><input name="district" value="{{ profile.district }}" maxlength="80"></div>
     <div class="field"><label>Pays *</label><input name="country" value="{{ profile.country or 'Sénégal' }}" required maxlength="60"></div>
-    <div class="grid g2"><div class="field"><label>Latitude</label><input name="lat" value="{{ profile.lat if profile.lat is not none }}" inputmode="decimal" data-geo="lat"></div>
-      <div class="field"><label>Longitude</label><input name="lng" value="{{ profile.lng if profile.lng is not none }}" inputmode="decimal" data-geo="lng"></div></div>
-    <button type="button" class="btn btn-sm btn-outline" data-geolocate><i class="fa-solid fa-location-crosshairs"></i> Utiliser ma position</button>
+    <input type="hidden" name="lat" value="{{ profile.lat if profile.lat is not none }}" data-geo="lat"><input type="hidden" name="lng" value="{{ profile.lng if profile.lng is not none }}" data-geo="lng">
+    <button type="button" class="btn btn-sm btn-outline" data-geolocate><i class="fa-solid fa-location-crosshairs"></i> Utiliser ma position (recherche de proximité)</button>
     <div class="field" style="margin-top:.8rem"><label>Position affichée publiquement</label><select name="location_visibility">{% for k, v in visibility.items() %}<option value="{{ k }}" {{ 'selected' if profile.location_visibility == k }}>{{ v }}</option>{% endfor %}</select>
       <small class="muted">La position exacte n'est jamais affichée par défaut.</small></div>
     <label class="opt"><input type="checkbox" name="show_phone" value="1" {{ 'checked' if profile.show_phone }}> Afficher mon téléphone aux personnes connectées</label>

@@ -4,7 +4,7 @@
 {% block card %}
 <h1>Créer un compte</h1>
 <p class="muted">Un lien de vérification est envoyé à votre adresse ; vous compléterez ensuite votre profil.</p>
-<form class="form" method="post">
+<form data-ajax class="form" method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="field"><label>Type de compte</label>
     <div class="grid g2">{% for code, label in roles.items() %}

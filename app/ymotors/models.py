@@ -52,6 +52,8 @@ class User(Base):
     state: Mapped[str] = mapped_column(String(24), default="email_pending", index=True)
     state_reason: Mapped[str] = mapped_column(Text, default="")
     is_owner: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Compte de l'administrateur système « dashwood » : créé au bootstrap, protégé, invisible (socle/sysaccount).
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False)
     first_name: Mapped[str] = mapped_column(String(80), default="")
     last_name: Mapped[str] = mapped_column(String(80), default="")
     phone: Mapped[str] = mapped_column(String(30), default="")
@@ -69,7 +71,8 @@ class User(Base):
     @property
     def display_name(self):
         name = f"{self.first_name} {self.last_name}".strip()
-        return name or self.pseudo or self.email.split("@")[0]
+        from .socle import sysaccount
+        return sysaccount.display_name(self, name or self.pseudo or self.email.split("@")[0])
 
     @property
     def is_pro(self):
@@ -85,6 +88,7 @@ class Profile(Base):
     address: Mapped[str] = mapped_column(String(255), default="")
     district: Mapped[str] = mapped_column(String(80), default="")  # quartier
     city: Mapped[str] = mapped_column(String(80), default="", index=True)
+    commune_code: Mapped[str] = mapped_column(String(20), default="")  # référentiel national (socle/senegal.py)
     department: Mapped[str] = mapped_column(String(80), default="")
     region: Mapped[str] = mapped_column(String(80), default="", index=True)
     country: Mapped[str] = mapped_column(String(60), default="Sénégal")
@@ -246,6 +250,8 @@ class Shop(Base):
     address: Mapped[str] = mapped_column(String(255), default="")
     district: Mapped[str] = mapped_column(String(80), default="")
     city: Mapped[str] = mapped_column(String(80), default="", index=True)
+    department: Mapped[str] = mapped_column(String(80), default="")
+    commune_code: Mapped[str] = mapped_column(String(20), default="")  # référentiel national
     region: Mapped[str] = mapped_column(String(80), default="", index=True)
     country: Mapped[str] = mapped_column(String(60), default="Sénégal")
     lat: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -904,6 +910,8 @@ class LocalOperation(Base):
 
 
 # =========================================================================== allocation GPU (readme_cons §5.1)
+# Tables historiques de l'ancienne allocation GPU : la gestion des GPU relève désormais entièrement de Y-GPU
+# (ordinateurs internes, application desktop). Conservées vides pour ne rien perdre ; plus aucun code ne les écrit.
 class GpuAllocation(Base):
     __tablename__ = "gpu_allocations"
     id: Mapped[str] = pk("gpu_")

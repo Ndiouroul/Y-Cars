@@ -7,4 +7,4 @@ scrape_configs:
     authorization:
       credentials_file: /etc/prometheus/token   # jeton YMOTORS_SERVICE_TOKEN (fichier monté à part, jamais versionné)
     static_configs:
-      - targets: ["web:8000"]
+      - targets: ["ymotors-web:8000"]

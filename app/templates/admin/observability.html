@@ -10,5 +10,5 @@
 </div>
 <div class="card" style="margin-top:1rem"><div class="card-head"><h3>File de validation Y-GPU</h3></div><div class="card-body"><div class="chips">{% for st, n in validation_stats %}<span>{{ badge(st) }} {{ n }}</span>{% endfor %}</div></div></div>
 <div class="card" style="margin-top:1rem"><div class="card-head"><h3>Derniers événements</h3></div><div class="table-wrap"><table class="table"><tbody>{% for e in last_events %}<tr><td class="mono small">{{ e.seq }}</td><td>{{ e.event_type }}</td><td class="mono small">{{ e.entity_id }}</td><td class="small muted">{{ e.occurred_at | dt }}</td></tr>{% endfor %}</tbody></table></div></div>
-{% from "partials/macros.html" import csrf as _csrf %}{% with csrf_token_field=_csrf(), can_run=can_run_backups %}{% include "partials/backups.html" %}{% endwith %}
+{% if backups %}{% from "partials/macros.html" import csrf as _csrf %}{% with csrf_token_field=_csrf(), can_run=can_run_backups %}{% include "partials/backups.html" %}{% endwith %}{% endif %}
 {% endblock %}

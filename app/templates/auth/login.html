@@ -2,11 +2,11 @@
 {% block title %}Connexion{% endblock %}
 {% block card %}
 <h1>Connexion</h1>
-<p class="muted">Adresse email ou nom d'utilisateur, et mot de passe.</p>
-<form class="form" method="post">
+<p class="muted">Nom d'utilisateur et mot de passe.</p>
+<form data-ajax class="form" method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="next" value="{{ next }}">
-  <div class="field"><label for="identifier">Email ou nom d'utilisateur</label><input id="identifier" name="identifier" autocomplete="username" required autofocus></div>
+  <div class="field"><label for="identifier">Nom d'utilisateur</label><input id="identifier" name="identifier" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></div>
   <div class="field"><label for="password">Mot de passe</label><input id="password" type="password" name="password" autocomplete="current-password" required></div>
   <div class="row between small"><span></span><a href="{{ url_for('auth.forgot') }}">Mot de passe oublié ?</a></div>
   <button class="btn btn-lg btn-block" type="submit">Se connecter</button>

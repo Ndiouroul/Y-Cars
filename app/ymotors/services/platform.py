@@ -29,6 +29,12 @@ MIGRATIONS = [
                 migrations.add_column(c, "users", "timezone", "VARCHAR(40) NOT NULL DEFAULT 'Africa/Dakar'"))),
     ("0002_role_expiry", "Rôles temporaires : date d'expiration des attributions (readme_cons §21)",
      lambda c: migrations.add_column(c, "user_roles", "expires_at", "TIMESTAMP NULL")),
+    ("0003_system_account", "Compte de l'administrateur système dashwood (créé au bootstrap, invisible)",
+     lambda c: migrations.add_column(c, "users", "is_system", "BOOLEAN NOT NULL DEFAULT FALSE")),
+    ("0004_territory", "Localisation par le référentiel national (région, département, commune)",
+     lambda c: (migrations.add_column(c, "user_profiles", "commune_code", "VARCHAR(20) NOT NULL DEFAULT ''"),
+                migrations.add_column(c, "shops", "department", "VARCHAR(80) NOT NULL DEFAULT ''"),
+                migrations.add_column(c, "shops", "commune_code", "VARCHAR(20) NOT NULL DEFAULT ''"))),
 ]
 
 
@@ -89,6 +95,14 @@ def run_backup(files=True):
     if files:
         gb = float(os.getenv("BACKUP_FILES_MAX_GB", "50") or 50)
         out.append(m.backup_files(_files_source(), "files", max_bytes=int(gb * 1024 ** 3)))
+    from . import graph
+    # Relations ArangoDB : export JSONL chiffré avec l'archive des fichiers (même périodicité ; le graphe se
+    # reconstruit aussi depuis PostgreSQL). Étiquette « graph », type « files ».
+    if files and graph.g.enabled():
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=backup_dir()) as tmp:
+            graph.export(tmp)
+            out.append(m.backup_files(("dir", tmp), "graph"))
     return out
 
 

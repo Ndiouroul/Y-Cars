@@ -1,5 +1,6 @@
 {% extends "layouts/dashboard.html" %}
 {% from "partials/macros.html" import csrf, page_head, badge, validation_box %}
+{% from "socle/territory.html" import territory_fields %}
 {% block title %}{{ shop.name if shop else 'Nouvelle boutique' }}{% endblock %}
 {% block main %}
 {% call page_head(shop.name if shop else 'Nouvelle boutique', (STATUS[shop.status] if shop else 'Brouillon'), url_for('pro.shop_list')) %}
@@ -12,12 +13,13 @@
   <div class="card card-body">
     <div class="field"><label>Nom *</label><input name="name" required maxlength="120" value="{{ shop.name if shop }}"></div>
     <div class="field"><label>Description</label><textarea name="description" rows="3" maxlength="3000">{{ shop.description if shop }}</textarea></div>
-    <div class="field"><label>Adresse *</label><input name="address" required maxlength="255" value="{{ shop.address if shop }}"></div>
-    <div class="grid g2"><div class="field"><label>Quartier</label><input name="district" maxlength="80" value="{{ shop.district if shop }}"></div><div class="field"><label>Ville *</label><input name="city" required maxlength="80" value="{{ shop.city if shop }}"></div></div>
-    <div class="grid g2"><div class="field"><label>Région *</label><input name="region" required maxlength="80" value="{{ shop.region if shop }}"></div><div class="field"><label>Pays</label><input name="country" maxlength="60" value="{{ shop.country if shop else 'Sénégal' }}"></div></div>
+    {{ territory_fields(senegal_options, shop.region if shop else '', shop.department if shop else '', shop.commune_code if shop else '') }}
+    <div class="field"><label>Adresse complète *</label><input name="address" required minlength="8" maxlength="255" value="{{ shop.address if shop }}" placeholder="Rue, numéro, repère"></div>
+    <div class="grid g2"><div class="field"><label>Quartier</label><input name="district" maxlength="80" value="{{ shop.district if shop }}"></div><div class="field"><label>Pays</label><input name="country" maxlength="60" value="{{ shop.country if shop else 'Sénégal' }}"></div></div>
     <div class="field"><label>Téléphone *</label><input name="phone" required inputmode="tel" value="{{ shop.phone if shop }}"></div>
-    <div class="grid g2"><div class="field"><label>Latitude *</label><input name="lat" inputmode="decimal" data-geo="lat" value="{{ shop.lat if shop and shop.lat is not none }}"></div><div class="field"><label>Longitude *</label><input name="lng" inputmode="decimal" data-geo="lng" value="{{ shop.lng if shop and shop.lng is not none }}"></div></div>
-    <button type="button" class="btn btn-sm btn-outline" data-geolocate><i class="fa-solid fa-location-crosshairs"></i> Position actuelle</button>
+    <input type="hidden" name="lat" data-geo="lat" value="{{ shop.lat if shop and shop.lat is not none }}"><input type="hidden" name="lng" data-geo="lng" value="{{ shop.lng if shop and shop.lng is not none }}">
+    <button type="button" class="btn btn-sm btn-outline" data-geolocate><i class="fa-solid fa-location-crosshairs"></i> Enregistrer la position de l'atelier (recherche de proximité)</button>
+    <small class="muted">{{ 'Position enregistrée.' if shop and shop.lat is not none else 'Aucune position : cliquez sur place, depuis l\'atelier.' }}</small>
   </div>
   <div class="stack">
     <div class="card card-body"><h3>Horaires</h3><p class="small muted">Format : 08:00-12:30, 14:00-19:00 — vide = fermé.</p>

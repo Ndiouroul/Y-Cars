@@ -20,8 +20,7 @@ from ..utils import Conflict, DomainError, Forbidden, NotFound, money, utcnow
 from . import access
 from .common import audit, emit, next_number, notify
 
-METHODS = {"wave": "Wave", "orange_money": "Orange Money", "bank": "Virement bancaire", "cash": "Espèces",
-           "gpu_wallet": "Rémunération GPU"}
+METHODS = {"wave": "Wave", "orange_money": "Orange Money", "bank": "Virement bancaire", "cash": "Espèces"}
 MOBILE = ("wave", "orange_money")
 
 
@@ -45,10 +44,6 @@ def pay_charges(user, charge_ids, method, note=""):
                   amount=money(sum(c.amount for c in rows)), note=(note or "").strip()[:255])
     Session.add(pay)
     Session.flush()
-    if method == "gpu_wallet":
-        from . import gpu
-        gpu.debit(user, pay.amount, f"pay:{pay.id}", {"payment": pay.reference})
-        _confirm(pay, "wallet", user)
     audit(user, "payment.created", "payment", pay.id, after={"amount": str(pay.amount), "method": method})
     return pay
 

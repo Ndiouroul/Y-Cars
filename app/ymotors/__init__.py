@@ -142,6 +142,15 @@ def create_app(**overrides):
     if app.config.get("AUTO_MIGRATE"):
         with app.app_context(), advisory_lock(get_engine(), STARTUP_LOCK):
             initialize(app)
+    # Formulaires AJAX (connexion, inscription…) : réponses JSON sans rechargement ; enregistré en dernier pour
+    # passer avant les en-têtes de sécurité, qui s'appliquent donc aussi aux réponses JSON.
+    from .socle import ajaxforms
+    ajaxforms.init_app(app)
+    # Compte système « dashwood » : jamais créé à la main, invisible pour les autres utilisateurs.
+    from .socle import sysaccount
+    from .models import User as _SysUser
+    from .utils import DomainError as _SysError
+    sysaccount.install(app, _SysUser, _SysError)
     return app
 
 
@@ -153,7 +162,11 @@ def initialize(app):
     platform.upgrade()
     settings.ensure_default()
     referentials.ensure_defaults()
-    identity.ensure_owner(app.config)
+    # Compte système « dashwood » : le propriétaire défini par l'environnement est promu une seule fois.
+    from .socle import sysaccount
+    from .models import User as _User
+    with sysaccount.creating():
+        sysaccount.promote(Session, _User, identity.ensure_owner(app.config))
     if app.config.get("SEED_DEMO") and not app.config.get("TESTING"):
         from .seed import seed_demo
         seed_demo()

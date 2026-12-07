@@ -1,10 +1,11 @@
 {% extends "layouts/dashboard.html" %}
+{% from "socle/drawer.html" import drawer, drawer_button %}
 {% from "partials/macros.html" import csrf, page_head, badge %}
 {% block title %}Référentiels{% endblock %}
 {% block main %}
-{% call page_head('Référentiels et forfaits', 'Modifiables sans code ; chaque modification est journalisée') %}{% endcall %}
+{% call page_head('Référentiels et forfaits', 'Modifiables sans code ; chaque modification est journalisée') %}<div class="drawer-actions">{{ drawer_button('d-ajouter', 'Ajouter', 'fa-plus', 'btn') }}</div>{% endcall %}
 <div class="tabs">{% for k, v in kinds.items() %}<a class="{{ 'active' if kind == k }}" href="{{ url_for('admin.referentials_page', kind=k) }}">{{ v }}</a>{% endfor %}</div>
-<div class="grid g2" style="align-items:start">
+<div>
   <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Code</th><th>Libellé</th>{% if kind == 'model' %}<th>Marque</th>{% endif %}<th>Ordre</th><th>Actif</th><th></th></tr></thead><tbody>
     {% for e in rows %}{% set fid = 'ref-' ~ e.id %}<tr>
       <td class="mono small">{{ e.code }}</td><td><input form="{{ fid }}" name="name" value="{{ e.name }}" maxlength="120" required></td>
@@ -12,14 +13,6 @@
       <td><input form="{{ fid }}" name="position" type="number" value="{{ e.position }}" style="width:70px"></td>
       <td><select form="{{ fid }}" name="active"><option value="1" {{ 'selected' if e.active }}>Oui</option><option value="0" {{ 'selected' if not e.active }}>Non</option></select></td>
       <td><form id="{{ fid }}" method="post">{{ csrf() }}<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="id" value="{{ e.id }}"><button class="btn btn-sm btn-outline">OK</button></form></td></tr>{% endfor %}</tbody></table></div></div>
-  <div class="card card-body"><h3>Ajouter</h3>
-    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="kind" value="{{ kind }}">
-      <div class="field"><label>Libellé</label><input name="name" required maxlength="120"></div>
-      <div class="field"><label>Code (facultatif)</label><input name="code" maxlength="40"></div>
-      {% if kind == 'model' %}<div class="field"><label>Marque</label><select name="parent_code" required>{% for b in brands %}<option value="{{ b.code }}">{{ b.name }}</option>{% endfor %}</select></div>{% endif %}
-      {% if kind == 'vehicle_category' %}<div class="field"><label>Unité d'usage</label><select name="usage_unit"><option value="km">Kilomètres</option><option value="hours">Heures</option></select></div>
-      <p class="small muted">Une nouvelle catégorie reçoit les champs techniques génériques ; ils sont ajustables dans les paramètres.</p>{% endif %}
-      <button class="btn btn-sm">Ajouter</button></form></div>
 </div>
 {% if has_any('admin') %}
 <h2 style="margin-top:1.5rem">Forfaits</h2>
@@ -35,4 +28,13 @@
     <td><form id="{{ fid }}" method="post">{{ csrf() }}<input type="hidden" name="ref" value="plan"><input type="hidden" name="id" value="{{ p.id }}"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="note" value="Modification depuis l'administration"><button class="btn btn-sm btn-outline">OK</button></form></td></tr>{% endfor %}</tbody></table></div></div>
 <p class="small muted">Vide = illimité. Les changements s'appliquent aux nouvelles périodes ; les frais déjà émis restent inchangés.</p>
 {% endif %}
+{% call drawer('d-ajouter', 'Ajouter : ' ~ kinds[kind], 'fa-plus', '') %}
+  <form data-ajax class="form" method="post">{{ csrf() }}<input type="hidden" name="kind" value="{{ kind }}">
+      <div class="field"><label>Libellé</label><input name="name" required maxlength="120"></div>
+      <div class="field"><label>Code (facultatif)</label><input name="code" maxlength="40"></div>
+      {% if kind == 'model' %}<div class="field"><label>Marque</label><select name="parent_code" required>{% for b in brands %}<option value="{{ b.code }}">{{ b.name }}</option>{% endfor %}</select></div>{% endif %}
+      {% if kind == 'vehicle_category' %}<div class="field"><label>Unité d'usage</label><select name="usage_unit"><option value="km">Kilomètres</option><option value="hours">Heures</option></select></div>
+      <p class="small muted">Une nouvelle catégorie reçoit les champs techniques génériques ; ils sont ajustables dans les paramètres.</p>{% endif %}
+      <button class="btn" type="submit">Ajouter</button></form>
+{% endcall %}
 {% endblock %}

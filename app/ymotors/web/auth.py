@@ -273,30 +273,6 @@ def notifications():
     return render_template("auth/notifications.html", rows=rows)
 
 
-@bp.route("/compte/gpu", methods=["GET", "POST"])
-@login_required
-def gpu():
-    """Allocation de GPU au Workshop Cloud et rémunération (portefeuille distinct, retraits)."""
-    from ..services import gpu as gpu_svc
-    if request.method == "POST":
-        action = request.form.get("action")
-        if action == "register":
-            alloc = gpu_svc.register(g.user, request.form)
-            flash(f"GPU enregistré. Identifiant à renseigner dans l'agent Workshop : {alloc.id}", "success")
-        elif action in ("pause", "resume", "revoke"):
-            gpu_svc.set_allocation_status(g.user, request.form.get("allocation_id"),
-                                          {"pause": "paused", "resume": "active", "revoke": "revoked"}[action])
-            flash("Allocation mise à jour.", "success")
-        elif action == "withdraw":
-            gpu_svc.request_withdrawal(g.user, request.form.get("amount"), request.form.get("method"),
-                                       request.form.get("phone"))
-            flash("Demande de retrait enregistrée.", "success")
-        return redirect(url_for("auth.gpu"))
-    return render_template("auth/gpu.html", balance=gpu_svc.balance(g.user.id), allocations=gpu_svc.allocations(g.user),
-                           entries=gpu_svc.entries(g.user.id), withdrawals=gpu_svc.withdrawals(g.user),
-                           kinds=gpu_svc.KINDS)
-
-
 @bp.context_processor
 def _regional_choices():
     """Langues et fuseaux proposés sur la page Sécurité (readme_cons §33)."""

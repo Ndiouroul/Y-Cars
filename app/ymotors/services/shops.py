@@ -15,7 +15,7 @@ from ..db import Session
 from ..models import Part, PartShop, Shop, Vehicle, VehicleShop
 from ..utils import Conflict, DomainError, NotFound, clean_phone, slugify, utcnow
 from . import access, subscriptions, validation
-from .common import audit, emit, notify
+from .common import apply_territory, audit, emit, notify
 
 STATUS = {"draft": "Brouillon", "pending_validation": "En validation", "active": "Active", "suspended": "Suspendue",
           "closed": "Fermée"}
@@ -99,10 +99,11 @@ def save(user, form, files=None, shop_id=None):
     if len(shop.name) < 2:
         raise DomainError("Nom de la boutique requis.")
     shop.description = (form.get("description") or "").strip()[:3000]
-    for f, n in (("address", 255), ("district", 80), ("city", 80), ("region", 80), ("country", 60)):
+    for f, n in (("address", 255), ("district", 80), ("country", 60)):
         setattr(shop, f, (form.get(f) or "").strip()[:n])
-    if not (shop.address and shop.city and shop.region):
-        raise DomainError("Adresse exacte, ville et région requises.")
+    apply_territory(shop, form)
+    if len(shop.address) < 8:
+        raise DomainError("Adresse complète requise (quartier, rue, numéro, repère).")
     shop.country = shop.country or "Sénégal"
     shop.phone = clean_phone(form.get("phone"), required=True)
     shop.lat = _coord(form.get("lat"), -90, 90, "Latitude")

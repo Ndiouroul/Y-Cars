@@ -11,7 +11,7 @@ PUBLIC = ["/", "/recherche/buy", "/recherche/rent", "/recherche/parts", "/recher
           "/recherche/buy?q=toyota+automatique+moins+de+10+millions+dakar", "/recherche/parts?q=filtre",
           "/forfaits", "/comparer", "/assistant", "/connexion", "/inscription", "/mot-de-passe/oublie",
           "/verification/renvoyer", "/sante"]
-ACCOUNT = ["/compte/profil", "/compte/securite", "/compte/notifications", "/compte/gpu", "/messages",
+ACCOUNT = ["/compte/profil", "/compte/securite", "/compte/notifications", "/messages",
            "/messages?archives=1", "/reservations", "/demandes", "/demandes/nouvelle", "/devis", "/favoris", "/a-evaluer"]
 PRO = ["/pro/", "/pro/demandes", "/pro/comptabilite", "/pro/statistiques", "/pro/evaluations", "/pro/appareils",
        "/compte/verifications"]

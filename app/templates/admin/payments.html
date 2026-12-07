@@ -2,7 +2,7 @@
 {% from "partials/macros.html" import csrf, page_head, badge, empty %}
 {% block title %}Paiements{% endblock %}
 {% block main %}
-{% call page_head('Paiements, frais et retraits GPU', 'Un paiement n\'est jamais confirmé par la personne qui l\'a initié') %}{% endcall %}
+{% call page_head('Paiements et frais', 'Un paiement n\'est jamais confirmé par la personne qui l\'a initié') %}{% endcall %}
 <div class="card"><div class="card-head"><h3>Paiements à confirmer</h3></div>
   {% if pending %}<div class="table-wrap"><table class="table"><thead><tr><th>Référence</th><th>Payeur</th><th>Montant</th><th>Note</th><th>Confirmation</th></tr></thead><tbody>{% for p in pending %}<tr><td class="mono">{{ p.reference }}<div class="small muted">{{ p.created_at | dt }}</div></td>
     <td>{{ users[p.payer_user_id].display_name if p.payer_user_id in users }}<div class="small muted">{{ p.charge_ids | length }} frais</div></td><td>{{ p.amount | fcfa }} · {{ methods.get(p.method, p.method) }}</td><td class="small muted">{{ p.note }}</td>
@@ -12,12 +12,6 @@
   {% for c in due %}<tr><td class="mono">{{ c.number }}</td><td>{{ users[c.user_id].display_name if c.user_id in users }}</td><td>{{ c.label }}</td><td class="small">{{ c.due_at | dt('%d/%m/%Y') }}{% if c.due_at < now %} <span class="badge red">en retard</span>{% endif %}</td><td class="right">{{ c.amount | fcfa }}</td>
     <td>{% if has_any('admin') %}<form class="row" method="post">{{ csrf() }}<input type="hidden" name="action" value="waive"><input type="hidden" name="charge_id" value="{{ c.id }}"><input name="reason" maxlength="255" placeholder="Motif" required minlength="5"><button class="btn btn-sm btn-ghost">Annuler</button></form>{% endif %}</td></tr>
   {% else %}<tr><td class="muted">Aucun frais dû.</td></tr>{% endfor %}</tbody></table></div></div>
-<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Retraits de rémunération GPU</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Contributeur</th><th>Montant</th><th>Destination</th><th>Statut</th><th>Traitement</th></tr></thead><tbody>
-  {% for w in withdrawals %}<tr><td>{{ users[w.user_id].display_name if w.user_id in users else w.user_id }}<div class="small muted">{{ w.created_at | dt }}</div></td><td>{{ w.amount | fcfa }}</td><td>{{ methods.get(w.method, w.method) }} · {{ w.phone }}</td><td>{{ badge(w.status) }}{% if w.receipt_number %}<div class="small mono">{{ w.receipt_number }}</div>{% endif %}</td>
-    <td>{% if w.status in ('requested', 'transferring') %}<form class="row" method="post">{{ csrf() }}<input type="hidden" name="action" value="withdrawal"><input type="hidden" name="withdrawal_id" value="{{ w.id }}">
-      <select name="outcome">{% if w.status == 'requested' %}<option value="transferring">Virement en cours</option>{% endif %}<option value="completed">Effectué</option><option value="failed">Échec (re-crédit)</option></select>
-      <input name="receipt" maxlength="30" placeholder="Reçu"><input name="note" maxlength="255" placeholder="Note"><button class="btn btn-sm btn-outline">OK</button></form>{% endif %}</td></tr>
-  {% else %}<tr><td class="muted">Aucun retrait.</td></tr>{% endfor %}</tbody></table></div></div>
 <div class="card" style="margin-top:1rem"><div class="card-head"><h3>Derniers paiements</h3></div><div class="table-wrap"><table class="table"><tbody>
   {% for p in recent %}<tr><td class="mono">{{ p.reference }}</td><td>{{ p.amount | fcfa }}</td><td>{{ methods.get(p.method, p.method) }}</td><td>{{ badge(p.status) }}</td><td class="small muted">{{ p.confirmation_source }} · {{ p.confirmed_at | dt }}</td><td class="mono small">{{ p.receipt_number or '' }}</td></tr>{% endfor %}</tbody></table></div></div>
 {% endblock %}

@@ -20,7 +20,7 @@
   <a class="card card-body" href="{{ url_for('admin.validations') }}"><strong style="font-size:1.6rem">{{ to_review }}</strong><div class="muted">validations à revoir{% if late %} · <span class="badge red">{{ late }} en retard</span>{% endif %}</div></a>
   <a class="card card-body" href="{{ url_for('admin.reports') }}"><strong style="font-size:1.6rem">{{ s.reports_open }}</strong><div class="muted">signalements ouverts</div></a>
   <a class="card card-body" href="{{ url_for('admin.verifications') }}"><strong style="font-size:1.6rem">{{ verifications }}</strong><div class="muted">vérifications demandées</div></a>
-  <a class="card card-body" href="{{ url_for('admin.payments_page') }}"><strong style="font-size:1.6rem">{{ pending_payments }}</strong><div class="muted">paiements · {{ withdrawals }} retrait(s) GPU</div></a>
+  <a class="card card-body" href="{{ url_for('admin.payments_page') }}"><strong style="font-size:1.6rem">{{ pending_payments }}</strong><div class="muted">paiements à confirmer</div></a>
 </div>
 <div class="grid g3" style="margin-top:1rem;align-items:start">
   <div class="card"><div class="card-head"><h3>Comptes actifs</h3></div><div class="card-body"><dl class="kv">{% for r, n in s.users_by_role.items() %}<dt>{{ ACCOUNT_ROLES.get(r, r) }}</dt><dd>{{ n }}</dd>{% endfor %}</dl></div></div>

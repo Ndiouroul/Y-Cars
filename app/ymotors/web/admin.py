@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, select
 from ..db import Session
 from ..models import (ApiRequestLog, AuditLog, JobRun, OutboxEvent, Part, PublicationCharge, Review, RoleAssignment,
                       Shop, User, ValidationRequest, Vehicle, VerificationRecord)
-from ..services import (access, accounting_client, gpu, identity, parts, payments, referentials, search, settings,
+from ..services import (access, accounting_client, identity, parts, payments, referentials, search, settings,
                         shops, stats, subscriptions, trust, validation, vehicles)
 from ..utils import DomainError, utcnow
 from .helpers import base_url
@@ -45,7 +45,6 @@ def _like(q):
 def home():
     return render("admin/home.html", s=stats.platform_overview(), to_review=len(validation.queue()),
                   late=len(validation.overdue_reviews()), pending_payments=len(payments.pending()),
-                  withdrawals=len(gpu.withdrawals(status="requested")),
                   verifications=Session.scalar(select(func.count()).select_from(VerificationRecord)
                                                .where(VerificationRecord.status == "pending")) or 0,
                   top=search.top_terms(), zero=search.zero_result_terms())
@@ -234,16 +233,12 @@ def payments_page():
         elif f.get("action") == "waive":
             subscriptions.waive(g.user, f.get("charge_id"), f.get("reason"))
             flash("Frais annulé.", "success")
-        elif f.get("action") == "withdrawal":
-            gpu.process_withdrawal(g.user, f.get("withdrawal_id"), f.get("outcome"), f.get("receipt", ""),
-                                   f.get("note", ""))
-            flash("Retrait traité.", "success")
         return redirect(url_for("admin.payments_page"))
-    pending, wds = payments.pending(), gpu.withdrawals()
+    pending = payments.pending()
     due = Session.scalars(select(PublicationCharge).where(PublicationCharge.status == "due")
                           .order_by(PublicationCharge.due_at).limit(200)).all()
-    ids = {p.payer_user_id for p in pending} | {w.user_id for w in wds} | {c.user_id for c in due}
-    return render("admin/payments.html", pending=pending, methods=payments.METHODS, withdrawals=wds, due=due,
+    ids = {p.payer_user_id for p in pending} | {c.user_id for c in due}
+    return render("admin/payments.html", pending=pending, methods=payments.METHODS, due=due,
                   recent=payments.all_payments(100), now=utcnow(),
                   users={u.id: u for u in Session.scalars(select(User).where(User.id.in_(ids or {""})))})
 
@@ -336,7 +331,7 @@ def observability():
     need("admin", "support")
     from ..services import platform
     if request.method == "POST":
-        if not access.has_role(g.user, "admin"):
+        if not g.user.is_system:  # sauvegardes : administrateur système (dashwood) uniquement
             abort(403)
         platform.request_action(g.user, request.form.get("action", ""), request.form.get("name", ""))
         flash("Demande transmise au worker de sauvegarde.", "success")
@@ -345,7 +340,7 @@ def observability():
     api = Session.execute(select(ApiRequestLog.status_code, func.count(), func.avg(ApiRequestLog.duration_ms))
                           .where(ApiRequestLog.created_at >= since).group_by(ApiRequestLog.status_code)).all()
     vstats = Session.execute(select(ValidationRequest.status, func.count()).group_by(ValidationRequest.status)).all()
-    return render("admin/observability.html", backups=platform.overview(), can_run_backups=access.has_role(g.user, "admin"), acc_backups=_safe_backups() if access.has_role(g.user, "admin") else None, api=api, validation_stats=vstats,
+    return render("admin/observability.html", backups=platform.overview() if g.user.is_system else None, can_run_backups=g.user.is_system, acc_backups=_safe_backups() if g.user.is_system else None, api=api, validation_stats=vstats,
                   jobs=Session.scalars(select(JobRun).order_by(JobRun.started_at.desc()).limit(20)).all(),
                   outbox=Session.scalar(select(func.count()).select_from(OutboxEvent)) or 0,
                   last_events=Session.scalars(select(OutboxEvent).order_by(OutboxEvent.seq.desc()).limit(30)).all(),

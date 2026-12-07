@@ -68,6 +68,11 @@ def make_staff(email, role):
 
 def login(client, identifier, pwd=None):
     pwd = pwd or (DEMO_PWD if identifier.startswith("demo_") else PWD)
+    if "@" in identifier:  # la connexion se fait par pseudo uniquement : on retrouve celui du compte
+        from sqlalchemy import func, select
+        from ymotors.db import Session
+        from ymotors.models import User
+        identifier = Session.scalar(select(User.pseudo).where(func.lower(User.email) == identifier.lower())) or identifier
     r = client.post("/connexion", data={"identifier": identifier, "password": pwd})
     assert r.status_code == 302 and "/connexion" not in r.headers["Location"], r.data[:300]
     return r
